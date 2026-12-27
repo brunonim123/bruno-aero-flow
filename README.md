@@ -1,26 +1,30 @@
 # BRUNO AERO FLOW
 
-An open-source, browser-based educational workspace for inspecting 3D geometry and exploring basic fluid-flow properties.
+**Created by Bruno · BRUNO AERO**  
+Open-source browser workspace for geometry inspection and educational fluid mechanics.
 
-**Status:** Early development · Educational tool · Not validated CFD software.
+## Current capabilities
 
-## Current features
+- Import STL and OBJ meshes locally in the browser for 3D inspection.
+- Interactive Three.js viewport with orbit, zoom, pan, reset and wireframe controls.
+- Configure air or water and estimate reference density, dynamic viscosity, dynamic pressure and Reynolds number.
+- Run a **2D D2Q9 lattice-Boltzmann (BGK) educational solver** in a background Web Worker.
+- Benchmark presets: circular cylinder, symmetric airfoil section and empty channel.
+- View a computed velocity-magnitude field with vector indicators, plus maximum lattice speed, mean relative pressure and run time.
+- Shared BRUNO AERO emblem and explicit creator attribution in the source.
+- Geometry files remain in the browser; no model upload or analytics tracking is performed.
 
-- Import STL and OBJ meshes locally in the browser.
-- Interactive 3D inspection with orbit, zoom, pan, reset and wireframe controls.
-- Configure air or water, speed, direction, temperature and reference length.
-- Calculate approximate reference density, dynamic viscosity, dynamic pressure and Reynolds number.
-- No model files are uploaded to a server.
+## Numerical method and scope
 
-## Important limitations
+The first solver uses a two-dimensional, nine-velocity (D2Q9) lattice-Boltzmann BGK formulation with bounce-back solid boundaries, a simple velocity inlet and an outlet extrapolation. It is intended to make numerical flow modelling tangible and to provide a foundation for learning, testing and validation.
 
-This initial version is **not a computational fluid dynamics solver**. It does not calculate flow around the uploaded geometry, forces, lift, drag, turbulence, boundary layers or surface-pressure distributions. The reference properties are simplified estimates and should not be used for engineering decisions, safety assessments or design certification.
+**Important limitations:** this is not a validated engineering CFD package. It is a simplified 2D educational implementation in lattice units. It does not yet solve flow around uploaded 3D meshes, perform 3D CFD, model turbulence, or calculate validated lift, drag, structural loads, thermal coupling or certification-grade surface pressure. The airfoil/cylinder presets are idealised 2D benchmark shapes. Results must not be used for real-world design, safety assessments or certification.
 
-The Reynolds number is calculated from the user-provided reference length, speed and approximate fluid properties. Common pipe-flow regime thresholds do not directly classify flow around arbitrary 3D bodies.
+The original geometry viewer remains separate from the 2D solver. The physical-property calculator reports approximate reference values; those values are not automatically coupled to the lattice solver's dimensionless Reynolds-number input.
 
 ## Run locally
 
-This is a static browser application using Three.js ES modules from jsDelivr. Because browser module loading is restricted for local files, serve the folder over HTTP:
+Serve this folder over HTTP (ES modules and Web Workers require an HTTP origin):
 
 ```bash
 python -m http.server 8000
@@ -28,25 +32,26 @@ python -m http.server 8000
 
 Open http://localhost:8000.
 
-## GitHub Pages
+## Tests
 
-The repository includes a GitHub Actions workflow to publish the static site. In the repository settings, set **Pages → Build and deployment → Source → GitHub Actions** if it is not already selected.
+With Node.js 22 or later:
+
+```bash
+node --test tests/*.test.mjs
+```
+
+A GitHub Actions workflow runs the numerical smoke tests on pushes and pull requests.
 
 ## Roadmap
 
-1. Improve geometry diagnostics and unit handling.
-2. Add transparent, documented educational flow visualisations.
-3. Introduce solver integration only after benchmark validation, numerical testing and clear documentation.
-4. Add exportable reports and example datasets.
+1. Expand numerical unit tests and benchmark comparisons against published canonical 2D cases.
+2. Add mesh-to-domain projection for carefully constrained 2D cross-sections.
+3. Improve boundary conditions, convergence monitoring, grid refinement and solver diagnostics.
+4. Investigate a validated 3D solver integration only after numerical verification and clear documentation.
+5. Add exportable reports with units, assumptions and reproducibility metadata.
 
-## Contributing
+## Attribution and licence
 
-Issues and pull requests are welcome. Please include reproducible steps, test cases and sources for any proposed physical-property data.
+Created by **Bruno** as part of the independent **BRUNO AERO** project. The shared BRUNO AERO emblem is maintained in the main BRUNO AERO repository. Attribution is included in the page metadata, source comments and `creator.json`; no hidden tracking or user identification is used.
 
-## Licence
-
-MIT. See [LICENSE](LICENSE).
-
----
-
-Part of the BRUNO AERO independent learning and software portfolio. This is an educational project in development, not a commercial engineering service.
+Licensed under the MIT License. See [LICENSE](LICENSE).

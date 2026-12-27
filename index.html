@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#080d13">
+<meta name="author" content="Bruno | BRUNO AERO">
+<!-- Creator attribution: designed and developed by Bruno for the BRUNO AERO project. -->
 <title>BRUNO AERO FLOW — Fluid Engineering Workspace</title>
 <meta name="description" content="An open-source educational fluid-flow workspace by BRUNO AERO. Inspect 3D geometry and explore fluid properties in your browser.">
 <link rel="stylesheet" href="styles.css">
@@ -10,8 +12,8 @@
 </head>
 <body>
 <header class="topbar">
-<a class="brand" href="#top"><span class="brand-mark">BA</span><span>BRUNO AERO <b>FLOW</b></span></a>
-<nav><a class="active" href="#workspace">WORKSPACE</a><a href="#method">METHODOLOGY</a><a href="#portfolio">PORTFOLIO</a><a href="https://github.com/brunonim123/bruno-aero-flow" target="_blank" rel="noreferrer">GITHUB ↗</a></nav>
+<a class="brand" href="#top"><img class="brand-logo" src="assets/bruno-aero-mark.svg" alt=""><span>BRUNO AERO <b>FLOW</b></span></a>
+<nav><a class="active" href="#workspace">WORKSPACE</a><a href="#solver">CFD ENGINE</a><a href="#method">METHODOLOGY</a><a href="#portfolio">PORTFOLIO</a><a href="https://github.com/brunonim123/bruno-aero-flow" target="_blank" rel="noreferrer">GITHUB ↗</a></nav>
 <button class="mobile-menu" id="mobileMenu" aria-label="Toggle navigation">☰</button>
 </header>
 <main id="top">
@@ -50,12 +52,22 @@
 </div>
 <div class="notice panel"><span class="notice-icon">i</span><div><strong>What these results mean</strong><p id="interpretation">Choose a fluid and conditions, then calculate to see estimated fluid properties and a Reynolds number based on your reference length. No forces, lift, drag or surface-pressure distribution are calculated in this version.</p></div></div>
 </section>
+<section class="solver section" id="solver">
+<div class="section-heading"><div><p class="eyebrow">03 / NUMERICAL ENGINE</p><h2>2D FLOW <em>SOLVER.</em></h2></div><span class="section-code">D2Q9 · LATTICE BOLTZMANN</span></div>
+<div class="solver-intro panel"><strong>A real numerical flow calculation — not a decorative animation.</strong><p>FLOW now includes an educational 2D lattice-Boltzmann (D2Q9 BGK) solver. It calculates a simplified velocity and relative-pressure field around benchmark obstacles. The uploaded 3D model remains a visual reference and is not yet connected to this 2D solver.</p></div>
+<div class="solver-layout">
+<div class="solver-view panel"><div class="panel-head"><span><span class="live-dot"></span> COMPUTED FLOW FIELD</span><span id="solverStatus">READY · NOT RUN</span></div><canvas id="solverCanvas" width="180" height="80" aria-label="Computed two-dimensional flow velocity field"></canvas><div class="solver-legend"><span><i class="legend-low"></i> LOWER SPEED</span><span><i class="legend-high"></i> HIGHER SPEED</span><span><i class="legend-solid"></i> SOLID BOUNDARY</span></div><div class="solver-progress"><div><span id="solverProgressText">Awaiting simulation</span><span id="solverProgressPct">0%</span></div><div class="progress-track"><span id="solverProgressBar"></span></div></div></div>
+<aside class="solver-controls panel"><div class="panel-head"><span>SOLVER CONFIGURATION</span><span>03 / INPUT</span></div><div class="field"><label for="solverObstacle">BENCHMARK GEOMETRY</label><select id="solverObstacle"><option value="cylinder">Circular cylinder</option><option value="airfoil">Symmetric airfoil section</option><option value="none">Empty channel</option></select></div><div class="field"><label for="solverRe">REYNOLDS NUMBER <span id="solverReValue">100</span></label><input id="solverRe" type="range" min="40" max="250" step="10" value="100"><div class="range-labels"><span>40</span><span>250</span></div></div><div class="field"><label for="solverSteps">ITERATION COUNT</label><select id="solverSteps"><option value="250">250 · quick test</option><option value="500" selected>500 · standard</option><option value="900">900 · detailed</option><option value="1400">1,400 · extended</option></select></div><button id="runSolver" class="button primary full">RUN 2D SIMULATION ↗</button><button id="cancelSolver" class="tool-button full" hidden>STOP SIMULATION</button><p class="disclaimer">Educational 2D model in lattice units. Not validated for design, certification or safety decisions. No 3D mesh coupling, lift/drag integration or turbulence model is included.</p></aside>
+</div>
+<div class="solver-metrics"><article class="metric panel"><span>MAXIMUM SPEED</span><strong id="solverMaxVelocity">—</strong><small>Lattice units / time step</small></article><article class="metric panel"><span>MEAN RELATIVE PRESSURE</span><strong id="solverMeanPressure">—</strong><small>Lattice pressure units</small></article><article class="metric panel"><span>COMPUTE TIME</span><strong id="solverRuntime">—</strong><small>Browser worker runtime</small></article></div>
+<p class="solver-footnote" id="solverInfo">Run a benchmark to calculate the flow field. The solver runs in a background browser worker so the controls remain responsive.</p>
+</section>
 <section class="section methodology" id="method">
-<div class="section-heading"><div><p class="eyebrow">03 / TRANSPARENCY FIRST</p><h2>BUILT ON <em>PHYSICS.</em></h2></div><span class="section-code">METHOD / 001</span></div>
+<div class="section-heading"><div><p class="eyebrow">04 / TRANSPARENCY FIRST</p><h2>BUILT ON <em>PHYSICS.</em></h2></div><span class="section-code">METHOD / 001</span></div>
 <div class="method-grid"><article class="method-card panel"><span>01</span><h3>GEOMETRY</h3><p>Load and inspect a triangulated 3D mesh in your browser. Geometry is currently visualised, not used in a numerical flow solver.</p></article><article class="method-card panel"><span>02</span><h3>ENVIRONMENT</h3><p>Select air or water, flow speed, direction, temperature and a reference length for transparent calculations.</p></article><article class="method-card panel"><span>03</span><h3>VALIDATION</h3><p>Every result should state its assumptions, units and limitations. Future solver work will require benchmark cases and independent validation.</p></article></div>
 </section>
-<section class="section portfolio" id="portfolio"><div class="section-heading"><div><p class="eyebrow">04 / PROJECT</p><h2>THE BRUNO AERO <em>PORTFOLIO.</em></h2></div><span class="section-code">IN DEVELOPMENT</span></div><p class="portfolio-copy">FLOW is an independent open-source software project within the BRUNO AERO initiative. Development notes, source code, issues and contributions are available on GitHub.</p><div class="portfolio-links"><a class="button primary" href="https://github.com/brunonim123/bruno-aero-flow" target="_blank" rel="noreferrer">FLOW SOURCE CODE ↗</a><a class="button secondary" href="https://brunonim123.github.io/bruno-aero/" target="_blank" rel="noreferrer">BRUNO AERO WEBSITE ↗</a></div></section>
+<section class="section portfolio" id="portfolio"><div class="section-heading"><div><p class="eyebrow">05 / PROJECT</p><h2>THE BRUNO AERO <em>PORTFOLIO.</em></h2></div><span class="section-code">IN DEVELOPMENT</span></div><p class="portfolio-copy">FLOW is an independent open-source software project within the BRUNO AERO initiative. Development notes, source code, issues and contributions are available on GitHub.</p><div class="portfolio-links"><a class="button primary" href="https://github.com/brunonim123/bruno-aero-flow" target="_blank" rel="noreferrer">FLOW SOURCE CODE ↗</a><a class="button secondary" href="https://brunonim123.github.io/bruno-aero/" target="_blank" rel="noreferrer">BRUNO AERO WEBSITE ↗</a></div></section>
 </main>
-<footer><a class="brand" href="#top"><span class="brand-mark">BA</span><span>BRUNO AERO <b>FLOW</b></span></a><span>OPEN SOURCE · EDUCATIONAL · IN DEVELOPMENT</span><span>© <span id="year"></span> BRUNO AERO</span></footer>
+<footer><a class="brand" href="#top"><span class="brand-mark">BA</span><span>BRUNO AERO <b>FLOW</b></span></a><span>CREATED BY BRUNO · OPEN SOURCE · EDUCATIONAL</span><span>© <span id="year"></span> BRUNO AERO</span></footer>
 <script type="module" src="app.js"></script>
 </body></html>
