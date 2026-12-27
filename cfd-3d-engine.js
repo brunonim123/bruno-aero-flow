@@ -26,7 +26,7 @@ function rayTriangleZ(px,py,a,b,c){
  const hx=dy*e2z-dz*e2y,hy=dz*e2x-dx*e2z,hz=dx*e2y-dy*e2x;
  const det=e1x*hx+e1y*hy+e1z*hz;
  if(Math.abs(det)<1e-10)return null;
- const inv=1/det,sx=px-a[0],sy=py-a[1],sz=0;
+ const inv=1/det,sx=px-a[0],sy=py-a[1],sz=-a[2];
  const u=(sx*hx+sy*hy+sz*hz)*inv;
  if(u<0||u>1)return null;
  const qx=sy*e1z-sz*e1y,qy=sz*e1x-sx*e1z,qz=sx*e1y-sy*e1x;
@@ -66,7 +66,7 @@ export async function run3DSimulation(options={},onProgress=()=>{}){
  const reynolds=clamp(Number(options.reynolds)||100,20,300);
  const inlet=clamp(Number(options.inletSpeed)||20,1,100);
  const n=nx*ny*nz,total=Q*n;
- if(total>18_000_000)throw new Error('Grid exceeds the browser prototype memory limit. Reduce resolution.');
+ if(total>10_000_000)throw new Error('Grid exceeds the browser prototype memory limit. Reduce resolution.');
  const solid=options.triangles?.length
   ? voxeliseMesh(nx,ny,nz,options.triangles,options.bounds)
   : new Uint8Array(n);
