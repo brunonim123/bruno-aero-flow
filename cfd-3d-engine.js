@@ -113,7 +113,7 @@ export async function run3DSimulation(options={},onProgress=()=>{}){
   if(step%20===0||step===steps-1){onProgress({step:step+1,total:steps,percent:Math.round((step+1)/steps*100)});await new Promise(resolve=>setTimeout(resolve,0));}
  }
  const uxField=new Float32Array(n),uyField=new Float32Array(n),uzField=new Float32Array(n),speedField=new Float32Array(n),pressure=new Float32Array(n);
- let maxSpeed=0,meanSpeed=0,count=0,invalid=0;
+ let maxSpeed=0,meanSpeed=0,pressureSum=0,count=0,invalid=0;
  for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++)for(let x=0;x<nx;x++){
   const i=index(x,y,z);if(solid[i])continue;
   let rho=0,mx=0,my=0,mz=0;
@@ -122,7 +122,7 @@ export async function run3DSimulation(options={},onProgress=()=>{}){
   const ux=mx/rho,uy=my/rho,uz=mz/rho,s=Math.hypot(ux,uy,uz);
   if(!Number.isFinite(s)){invalid++;continue;}
   uxField[i]=ux;uyField[i]=uy;uzField[i]=uz;speedField[i]=s;pressure[i]=(rho-1)*CS2;
-  maxSpeed=Math.max(maxSpeed,s);meanSpeed+=s;count++;
+  maxSpeed=Math.max(maxSpeed,s);meanSpeed+=s;pressureSum+=pressure[i];count++;
  }
- return {nx,ny,nz,steps,reynolds,inletSpeed:inlet,tau,maxSpeed,meanSpeed:count?meanSpeed/count:0,invalidCells:invalid,ux:uxField,uy:uyField,uz:uzField,speed:speedField,pressure,solid};
+ return {nx,ny,nz,steps,reynolds,inletSpeed:inlet,tau,maxSpeed,meanSpeed:count?meanSpeed/count:0,meanPressure:count?pressureSum/count:0,invalidCells:invalid,ux:uxField,uy:uyField,uz:uzField,speed:speedField,pressure,solid};
 }
