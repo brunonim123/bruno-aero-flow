@@ -16,7 +16,7 @@ function obstacleMask(nx,ny,kind){
 export async function runSimulation(options={},onProgress=()=>{}){
  const nx=Math.max(80,Math.min(240,Math.round(options.nx||180))),ny=Math.max(40,Math.min(120,Math.round(options.ny||80)));
  const steps=Math.max(20,Math.min(1600,Math.round(options.steps||500))),re=Math.max(40,Math.min(250,Number(options.reynolds)||100));
- const obstacle=['cylinder','airfoil','none'].includes(options.obstacle)?options.obstacle:'cylinder',n=nx*ny,uIn=.045,cl=obstacle==='airfoil'?27:15;
+ const obstacle=['cylinder','airfoil','none'].includes(options.obstacle)?options.obstacle:'cylinder',n=nx*ny,flowSpeed=Math.max(1,Math.min(100,Number(options.flowSpeed)||20)),uIn=.018+(flowSpeed-1)/99*.052,cl=obstacle==='airfoil'?27:15;
  const tau=.5+3*(uIn*cl/re),omega=1/tau;if(!(tau>.5001&&tau<1))throw new Error('Solver parameters are outside the supported stable range.');
  const solid=options.mask&&options.mask.length===n?Uint8Array.from(options.mask):obstacleMask(nx,ny,obstacle);for(let x=0;x<nx;x++){solid[x]=1;solid[(ny-1)*nx+x]=1;}const f=new Float32Array(9*n),next=new Float32Array(9*n);
  for(let y=1;y<ny-1;y++)for(let x=0;x<nx;x++){const i=y*nx+x;if(!solid[i])for(let q=0;q<9;q++)f[q*n+i]=eq(q,1,uIn,0);}
@@ -42,5 +42,5 @@ export async function runSimulation(options={},onProgress=()=>{}){
   if(!Number.isFinite(rho)||rho<=0)continue;const ux=mx/rho,uy=my/rho,s=Math.hypot(ux,uy),p=(rho-1)/3;
   uxField[i]=ux;uyField[i]=uy;speed[i]=s;pressure[i]=p;maxSpeed=Math.max(maxSpeed,s);pSum+=p;count++;
  }
- return {nx,ny,steps,reynolds:re,obstacle:options.mask?'imported-model-silhouette':obstacle,maxSpeed,meanPressure:count?pSum/count:0,ux:uxField,uy:uyField,speed,pressure,solid};
+ return {nx,ny,steps,reynolds:re,flowSpeed,obstacle:options.mask?'imported-model-silhouette':obstacle,maxSpeed,meanPressure:count?pSum/count:0,ux:uxField,uy:uyField,speed,pressure,solid};
 }
