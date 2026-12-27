@@ -71,3 +71,80 @@ function calculate(){
 }
 $('calculate').addEventListener('click',calculate);
 calculate();
+
+/* BRUNO AERO FLOW creator signature: authored by Bruno.
+ * The numerical solver is an educational D2Q9 lattice-Boltzmann implementation.
+ */
+let solverWorker=null,solverStartedAt=0;
+const solverCanvas=$('solverCanvas');
+function drawSolverField(result){
+  if(!solverCanvas)return;
+  const {nx,ny,speed,ux,uy,solid,maxSpeed}=result;
+  solverCanvas.width=nx;solverCanvas.height=ny;
+  const ctx=solverCanvas.getContext('2d'),image=ctx.createImageData(nx,ny);
+  const low=[10,31,52],mid=[32,143,174],high=[235,218,145];
+  const mix=(a,b,t)=>a+(b-a)*t;
+  for(let i=0;i<nx*ny;i++){
+    const p=i*4;
+    if(solid[i]){image.data[p]=205;image.data[p+1]=222;image.data[p+2]=232;image.data[p+3]=255;continue;}
+    const t=Math.max(0,Math.min(1,speed[i]/Math.max(maxSpeed,.00001)));
+    const a=t<.58?low:mid,b=t<.58?mid:high,k=t<.58?t/.58:(t-.58)/.42;
+    image.data[p]=mix(a[0],b[0],k);image.data[p+1]=mix(a[1],b[1],k);image.data[p+2]=mix(a[2],b[2],k);image.data[p+3]=255;
+  }
+  ctx.putImageData(image,0,0);
+  ctx.strokeStyle='rgba(240,248,252,.68)';ctx.fillStyle='rgba(240,248,252,.68)';ctx.lineWidth=.65;
+  for(let y=8;y<ny-5;y+=12)for(let x=12;x<nx-8;x+=13){
+    const i=y*nx+x;if(solid[i])continue;
+    const dx=ux[i]/Math.max(maxSpeed,.00001)*4,dy=uy[i]/Math.max(maxSpeed,.00001)*4;
+    if(Math.hypot(dx,dy)<.5)continue;
+    const ex=x+dx,ey=y+dy;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(ex,ey);ctx.stroke();
+    const angle=Math.atan2(dy,dx),head=1.7;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex-head*Math.cos(angle-.55),ey-head*Math.sin(angle-.55));ctx.lineTo(ex-head*Math.cos(angle+.55),ey-head*Math.sin(angle+.55));ctx.closePath();ctx.fill();
+  }
+}
+$('solverRe')?.addEventListener('input',e=>$('solverReValue').textContent=e.target.value);
+$('runSolver')?.addEventListener('click',()=>{
+  if(!window.Worker){$('solverStatus').textContent='WORKERS NOT SUPPORTED';return;}
+  solverWorker?.terminate();
+  solverWorker=new Worker(new URL('./cfd-worker.js',import.meta.url),{type:'module'});
+  solverStartedAt=performance.now();
+  $('runSolver').disabled=true;$('cancelSolver').hidden=false;
+  $('solverStatus').textContent='INITIALISING';$('solverProgressBar').style.width='0%';
+  $('solverProgressText').textContent='Preparing numerical grid';$('solverProgressPct').textContent='0%';
+  $('solverInfo').textContent='Calculating a 2D D2Q9 lattice-Boltzmann flow field…';
+  solverWorker.onmessage=event=>{
+    const message=event.data;
+    if(message.type==='progress'){
+      $('solverStatus').textContent='RUNNING · '+message.step+'/'+message.total;
+      $('solverProgressText').textContent='Collision and streaming steps';
+      $('solverProgressPct').textContent=message.percent+'%';
+      $('solverProgressBar').style.width=message.percent+'%';
+    }else if(message.type==='result'){
+      const r=message.result,elapsed=((performance.now()-solverStartedAt)/1000).toFixed(2);
+      drawSolverField(r);
+      $('solverMaxVelocity').textContent=r.maxSpeed.toFixed(4);
+      $('solverMeanPressure').textContent=r.meanPressure.toExponential(3);
+      $('solverRuntime').textContent=elapsed+' s';
+      $('solverStatus').textContent='COMPLETE · FIELD COMPUTED';
+      $('solverProgressText').textContent='Simulation complete';
+      $('solverProgressPct').textContent='100%';$('solverProgressBar').style.width='100%';
+      $('solverInfo').textContent='Completed '+r.steps.toLocaleString()+' iterations at Re = '+r.reynolds+' using the '+r.obstacle+' benchmark. Results are a 2D lattice-unit approximation; inspect the methodology and limitations before interpreting them.';
+      $('runSolver').disabled=false;$('cancelSolver').hidden=true;
+      solverWorker.terminate();solverWorker=null;
+    }else if(message.type==='error'){
+      $('solverStatus').textContent='SOLVER ERROR';$('solverInfo').textContent=message.message;
+      $('runSolver').disabled=false;$('cancelSolver').hidden=true;
+      solverWorker.terminate();solverWorker=null;
+    }
+  };
+  solverWorker.onerror=()=>{
+    $('solverStatus').textContent='SOLVER ERROR';$('solverInfo').textContent='The browser worker could not start. Reload the page and try again.';
+    $('runSolver').disabled=false;$('cancelSolver').hidden=true;
+    solverWorker?.terminate();solverWorker=null;
+  };
+  solverWorker.postMessage({type:'run',options:{obstacle:$('solverObstacle').value,reynolds:Number($('solverRe').value),steps:Number($('solverSteps').value),nx:180,ny:80}});
+});
+$('cancelSolver')?.addEventListener('click',()=>{
+  solverWorker?.terminate();solverWorker=null;
+  $('solverStatus').textContent='STOPPED';$('solverInfo').textContent='Simulation stopped by user.';
+  $('runSolver').disabled=false;$('cancelSolver').hidden=true;
+});
