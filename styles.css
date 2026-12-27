@@ -11,7 +11,7 @@
 #solverCanvas{display:block;width:100%;height:auto;aspect-ratio:2.25;background:#0a1724;image-rendering:pixelated;border:1px solid var(--line);margin-top:14px}
 .solver-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:13px;font-size:8px;letter-spacing:.1em;color:var(--muted)}
 .solver-legend span{display:flex;align-items:center;gap:6px}.solver-legend i{width:9px;height:9px;display:inline-block;border-radius:50%}
-.legend-low{background:#0a1f34}.legend-high{background:#ebda91}.legend-solid{background:#cdd ee8}
+.legend-low{background:#0a1f34}.legend-high{background:#ebda91}.legend-solid{background:#cddde8}
 .solver-progress{margin-top:18px}.solver-progress>div:first-child{display:flex;justify-content:space-between;color:var(--muted);font-size:9px;margin-bottom:8px}
 .progress-track{height:4px;background:#1b2a37;overflow:hidden}.progress-track span{display:block;width:0;height:100%;background:var(--accent);transition:width .15s}
 .solver-controls .field{margin:18px 0}.solver-controls .disclaimer{margin-top:16px}
