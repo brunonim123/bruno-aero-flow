@@ -35,8 +35,9 @@ const key = new THREE.DirectionalLight(0xffffff,2.4); key.position.set(4,6,5); s
 const grid = new THREE.GridHelper(10,50,0x52748a,0x263c4c); grid.position.y=0; scene.add(grid);
 const axes = new THREE.AxesHelper(2.2); axes.position.set(0,.015,0); scene.add(axes);
 function axisLabel(letter,color,position){const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const ctx=canvas.getContext('2d');ctx.clearRect(0,0,128,128);ctx.fillStyle=color;ctx.font='bold 76px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(letter,64,66);const texture=new THREE.CanvasTexture(canvas);const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}));sprite.position.copy(position);sprite.scale.set(.48,.48,1);scene.add(sprite);return sprite;}
-axisLabel('X','#ff7777',new THREE.Vector3(2.55,.04,0));axisLabel('Y','#8ee0a6',new THREE.Vector3(0,2.55,0));axisLabel('Z','#78baff',new THREE.Vector3(0,.04,2.55));
-let model = null, wire = false, initialModelTransform = null;
+let axisLabelSprites = [];
+let model = null, wire = false, initialModelTransform = null, surfaceHeatmapGroup = null;
+axisLabelSprites=[axisLabel('X','#ff7777',new THREE.Vector3(2.55,.04,0)),axisLabel('Y','#8ee0a6',new THREE.Vector3(0,2.55,0)),axisLabel('Z','#78baff',new THREE.Vector3(0,.04,2.55))];
 const flow3D = createFlowPreview(scene, () => model);
 function resize(){const w=viewer.clientWidth,h=viewer.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(viewer); resize();
@@ -55,6 +56,7 @@ function fitObject(object){
  const meshes=[];object.traverse(o=>{if(o.isMesh)meshes.push(o)});
  const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?m.geometry.index.count/3:m.geometry.attributes.position.count/3),0);
  $('vertexInfo').textContent='MESHES: '+meshes.length+' · TRIANGLES: '+Math.round(triangles).toLocaleString();
+ if($('showModelEdges')?.checked){model.traverse(o=>{if(o.isMesh){const edge=new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry,28),new THREE.LineBasicMaterial({color:0x14232d,transparent:true,opacity:.75}));edge.userData.edgeOverlay=true;o.add(edge);}})}
 }
 $('modelFile').addEventListener('change',async e=>{
  const file=e.target.files?.[0];if(!file)return;
@@ -74,6 +76,17 @@ $('scaleModel').addEventListener('click',()=>{if(model)transform.setMode('scale'
 $('resetModel').addEventListener('click',()=>{if(model&&initialModelTransform){model.position.copy(initialModelTransform.position);model.rotation.copy(initialModelTransform.rotation);model.scale.copy(initialModelTransform.scale);model.updateMatrixWorld(true);transform.setMode('translate');}});
 $('clearModel').addEventListener('click',clearModel);
 $('wireframe').addEventListener('click',()=>{wire=!wire;$('wireframe').textContent='WIREFRAME: '+(wire?'ON':'OFF');model?.traverse(o=>{if(o.isMesh){if(Array.isArray(o.material))o.material.forEach(m=>m.wireframe=wire);else o.material.wireframe=wire}})});
+function setToggle(id,objects){const el=$(id);if(!el)return;el.addEventListener('change',()=>objects().forEach(o=>{if(o)o.visible=el.checked;}));}
+setToggle('showGrid',()=>[grid]);
+setToggle('showAxes',()=>[axes]);
+setToggle('showAxisLabels',()=>axisLabelSprites);
+setToggle('showVolumeField',()=>cfd3dGroup?.children.filter(o=>o.name==='volume-samples')||[]);
+setToggle('showStreamlines',()=>cfd3dGroup?.children.filter(o=>o.name==='streamline-paths')||[]);
+setToggle('showSurfaceHeatmap',()=>[surfaceHeatmapGroup]);
+setToggle('showModelEdges',()=>model?[...(()=>{const a=[];model.traverse(o=>{if(o.userData.edgeOverlay)a.push(o)});return a;})()]:[]);
+$('showModelEdges')?.addEventListener('change',e=>model?.traverse(o=>{if(o.userData.edgeOverlay)o.visible=e.target.checked;}));
+$('showSurfaceHeatmap')?.addEventListener('change',e=>{if(surfaceHeatmapGroup)surfaceHeatmapGroup.visible=e.target.checked;});
+$('solver3dField')?.addEventListener('change',()=>{if(last3DResult&&last3DDomain)render3DField(last3DResult,last3DDomain);});
 $('speed').addEventListener('input',e=>$('speedValue').textContent=e.target.value+' m/s');
 $('flow3dSpeed')?.addEventListener('input',e=>{ $('flow3dSpeedValue').textContent=e.target.value+' m/s'; flow3D.setSpeed(e.target.value); });
 $('start3DFlow')?.addEventListener('click',()=>{ try { const result=flow3D.start(); flow3D.setSpeed($('flow3dSpeed').value); $('flow3dStatus').textContent='RUNNING · 3D FIELD ACTIVE'; $('flow3dInfo').textContent='Generated '+result.lines+' three-dimensional streamlines around the imported model envelope, with animated tracer particles. Equivalent-sphere approximation; not mesh-resolved CFD.'; $('start3DFlow').disabled=true; $('stop3DFlow').disabled=false; } catch(error) { $('flow3dStatus').textContent='CANNOT START'; $('flow3dInfo').textContent=error.message; } });
@@ -103,9 +116,11 @@ calculate();
 let solverWorker=null,solverStartedAt=0;
 
 let cfd3dWorker=null,cfd3dStartedAt=0,cfd3dGroup=null,last3DResult=null,last3DDomain=null;
+function disposeVisualGroup(group){if(!group)return;scene.remove(group);group.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});}
+function clearSurfaceHeatmap(){disposeVisualGroup(surfaceHeatmapGroup);surfaceHeatmapGroup=null;}
 function clear3DField(){
  last3DResult=null;last3DDomain=null;
- if(cfd3dGroup){scene.remove(cfd3dGroup);cfd3dGroup.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});cfd3dGroup=null;}
+ disposeVisualGroup(cfd3dGroup);cfd3dGroup=null;clearSurfaceHeatmap();
 }
 function build3DMeshInput(nx,ny,nz){
  if(!model)throw new Error('Import an STL or OBJ model before running the 3D CFD prototype.');
@@ -138,54 +153,82 @@ function build3DMeshInput(nx,ny,nz){
  if(triangles.length<4)throw new Error('The imported mesh has too few triangles for voxelisation.');
  return {triangles,bounds:{min:[0,0,0],max:[1,1,1]},domain};
 }
+function heatColour(value,min,max){
+ const t=THREE.MathUtils.clamp((value-min)/Math.max(max-min,1e-9),0,1);
+ const c=new THREE.Color();
+ // Blue → cyan/green → yellow → red: a relative field scale, not a pass/fail rating.
+ c.setHSL(.66*(1-t),.95,.52);
+ return c;
+}
+function renderSurfaceHeatmap(r,domain){
+ clearSurfaceHeatmap();
+ if(!model)return;
+ const {nx,ny,nz,speed,pressure,solid}=r,extent=domain.max.map((v,i)=>v-domain.min[i]);
+ const at=(x,y,z)=>(z*ny+y)*nx+x;
+ const field=$('solver3dField')?.value||'speed',values=field==='pressure'?pressure:speed;
+ let lo=Infinity,hi=-Infinity;
+ for(let i=0;i<values.length;i++)if(!solid[i]&&Number.isFinite(values[i])){lo=Math.min(lo,values[i]);hi=Math.max(hi,values[i]);}
+ if(!Number.isFinite(lo)){lo=0;hi=1;}if(hi-lo<1e-9)hi=lo+1e-9;
+ const group=new THREE.Group();group.name='surface-heatmap';surfaceHeatmapGroup=group;
+ const colour=new THREE.Color(),p=new THREE.Vector3();
+ model.updateMatrixWorld(true);
+ model.traverse(obj=>{
+  if(!obj.isMesh||!obj.geometry?.attributes?.position)return;
+  const source=obj.geometry.index?obj.geometry.toNonIndexed():obj.geometry.clone();
+  const pos=source.attributes.position,colors=new Float32Array(pos.count*3);
+  for(let v=0;v<pos.count;v++){
+   p.fromBufferAttribute(pos,v).applyMatrix4(obj.matrixWorld);
+   const gx=THREE.MathUtils.clamp(Math.floor((p.x-domain.min[0])/extent[0]*nx),1,nx-2);
+   const gy=THREE.MathUtils.clamp(Math.floor((p.y-domain.min[1])/extent[1]*ny),1,ny-2);
+   const gz=THREE.MathUtils.clamp(Math.floor((p.z-domain.min[2])/extent[2]*nz),1,nz-2);
+   let chosen=-1,best=Infinity;
+   // Surface voxels are solid; inspect the immediately adjacent fluid cells.
+   for(let dz=-1;dz<=1;dz++)for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const x=gx+dx,y=gy+dy,z=gz+dz,i=at(x,y,z);if(solid[i])continue;
+    const d=dx*dx+dy*dy+dz*dz;if(d<best){best=d;chosen=i;}
+   }
+   const value=chosen>=0?values[chosen]:lo;
+   colour.copy(heatColour(value,lo,hi));colors[v*3]=colour.r;colors[v*3+1]=colour.g;colors[v*3+2]=colour.b;
+  }
+  source.setAttribute('color',new THREE.BufferAttribute(colors,3));source.computeVertexNormals();
+  const overlay=new THREE.Mesh(source,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+  overlay.matrixAutoUpdate=false;overlay.matrix.copy(obj.matrixWorld);overlay.matrixWorldNeedsUpdate=true;overlay.renderOrder=5;group.add(overlay);
+ });
+ scene.add(group);group.visible=$('showSurfaceHeatmap')?.checked!==false;
+}
 function render3DField(r,domain){
- if(cfd3dGroup){scene.remove(cfd3dGroup);cfd3dGroup.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});cfd3dGroup=null;}
+ disposeVisualGroup(cfd3dGroup);
  const fieldMode=$('solver3dField')?.value||'speed';
  const group=new THREE.Group();group.name='D3Q19 computed 3D velocity field';cfd3dGroup=group;
  const {nx,ny,nz,speed,ux,uy,uz,solid,maxSpeed}=r;
- const extent=domain.max.map((v,i)=>v-domain.min[i]);
- const at=(x,y,z)=>(z*ny+y)*nx+x;
- const sampleStep=2;
- let capacity=0,minPressure=Infinity,maxPressure=-Infinity;
+ const extent=domain.max.map((v,i)=>v-domain.min[i]),at=(x,y,z)=>(z*ny+y)*nx+x;
+ const sampleStep=2;let capacity=0,minPressure=Infinity,maxPressure=-Infinity;
  if(fieldMode==='pressure'){for(let i=0;i<r.pressure.length;i++)if(!solid[i]){minPressure=Math.min(minPressure,r.pressure[i]);maxPressure=Math.max(maxPressure,r.pressure[i]);}if(!Number.isFinite(minPressure)){minPressure=0;maxPressure=1;}if(maxPressure-minPressure<1e-9)maxPressure=minPressure+1e-9;}
  for(let z=1;z<nz-1;z+=sampleStep)for(let y=1;y<ny-1;y+=sampleStep)for(let x=1;x<nx-1;x+=sampleStep)if(!solid[at(x,y,z)])capacity++;
  const dotSize=Math.min(extent[0]/nx,extent[1]/ny,extent[2]/nz)*.22;
- const dots=new THREE.InstancedMesh(new THREE.SphereGeometry(dotSize,5,4),new THREE.MeshBasicMaterial({vertexColors:true}),Math.max(1,capacity));
- const dummy=new THREE.Object3D(),colour=new THREE.Color();let count=0;
+ const dots=new THREE.InstancedMesh(new THREE.SphereGeometry(dotSize,6,5),new THREE.MeshBasicMaterial({vertexColors:true}),Math.max(1,capacity));
+ dots.name='volume-samples';const dummy=new THREE.Object3D();let count=0;
  for(let z=1;z<nz-1;z+=sampleStep)for(let y=1;y<ny-1;y+=sampleStep)for(let x=1;x<nx-1;x+=sampleStep){
   const i=at(x,y,z);if(solid[i])continue;
-  const fieldValue=fieldMode==='pressure'?r.pressure[i]:speed[i];
-  const t=THREE.MathUtils.clamp(fieldMode==='pressure'?(fieldValue-minPressure)/(maxPressure-minPressure):fieldValue/Math.max(maxSpeed,.00001),0,1);
-  colour.setHSL(.62*(1-t),.9,.53);
+  const value=fieldMode==='pressure'?r.pressure[i]:speed[i],min=fieldMode==='pressure'?minPressure:0,max=fieldMode==='pressure'?maxPressure:Math.max(maxSpeed,.00001);
   dummy.position.set(domain.min[0]+(x+.5)/nx*extent[0],domain.min[1]+(y+.5)/ny*extent[1],domain.min[2]+(z+.5)/nz*extent[2]);
-  dummy.updateMatrix();dots.setMatrixAt(count,dummy.matrix);dots.setColorAt(count,colour);count++;
+  dummy.updateMatrix();dots.setMatrixAt(count,dummy.matrix);dots.setColorAt(count,heatColour(value,min,max));count++;
  }
- dots.count=count;dots.instanceMatrix.needsUpdate=true;if(dots.instanceColor)dots.instanceColor.needsUpdate=true;group.add(dots);
+ dots.count=count;dots.instanceMatrix.needsUpdate=true;if(dots.instanceColor)dots.instanceColor.needsUpdate=true;
+ group.add(dots);dots.visible=$('showVolumeField')?.checked!==false;
  const linePositions=[],lineColours=[];
- const sample=(gx,gy,gz)=>{
-  const x=Math.round(gx),y=Math.round(gy),z=Math.round(gz);
-  if(x<1||x>=nx-1||y<1||y>=ny-1||z<1||z>=nz-1)return null;
-  const i=at(x,y,z);if(solid[i])return null;
-  return {u:ux[i],v:uy[i],w:uz[i],s:speed[i],p:r.pressure[i]};
- };
+ const sample=(gx,gy,gz)=>{const x=Math.round(gx),y=Math.round(gy),z=Math.round(gz);if(x<1||x>=nx-1||y<1||y>=ny-1||z<1||z>=nz-1)return null;const i=at(x,y,z);if(solid[i])return null;return {u:ux[i],v:uy[i],w:uz[i],s:speed[i],p:r.pressure[i]};};
  for(let sy=4;sy<ny-3;sy+=4)for(let sz=4;sz<nz-3;sz+=4){
   let gx=1.5,gy=sy,gz=sz,previous=null;
   for(let step=0;step<Math.max(nx*2,80);step++){
    const f=sample(gx,gy,gz);if(!f||f.s<.0001)break;
    const point=[domain.min[0]+(gx+.5)/nx*extent[0],domain.min[1]+(gy+.5)/ny*extent[1],domain.min[2]+(gz+.5)/nz*extent[2]];
-   if(previous){linePositions.push(...previous,...point);const value=fieldMode==='pressure'?f.p:f.s;const t=THREE.MathUtils.clamp(fieldMode==='pressure'?(value-minPressure)/(maxPressure-minPressure):value/Math.max(maxSpeed,.00001),0,1);colour.setHSL(.62*(1-t),.9,.53);lineColours.push(colour.r,colour.g,colour.b,colour.r,colour.g,colour.b);}
-   previous=point;
-   const mag=Math.max(f.s,.0001);gx+=f.u/mag*.7;gy+=f.v/mag*.7;gz+=f.w/mag*.7;
-   if(gx>=nx-2)break;
+   if(previous){linePositions.push(...previous,...point);const value=fieldMode==='pressure'?f.p:f.s,min=fieldMode==='pressure'?minPressure:0,max=fieldMode==='pressure'?maxPressure:Math.max(maxSpeed,.00001);const c=heatColour(value,min,max);lineColours.push(c.r,c.g,c.b,c.r,c.g,c.b);}
+   previous=point;const mag=Math.max(f.s,.0001);gx+=f.u/mag*.7;gy+=f.v/mag*.7;gz+=f.w/mag*.7;if(gx>=nx-2)break;
   }
  }
- if(linePositions.length){
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(linePositions,3));
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(lineColours,3));
-  group.add(new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.88})));
- }
- scene.add(group);
+ if(linePositions.length){const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(linePositions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(lineColours,3));const lines=new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.9}));lines.name='streamline-paths';lines.visible=$('showStreamlines')?.checked!==false;group.add(lines);}
+ scene.add(group);renderSurfaceHeatmap(r,domain);
  return {points:count,streamSegments:linePositions.length/6,fieldMode};
 }
 
