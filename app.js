@@ -35,9 +35,9 @@ const key = new THREE.DirectionalLight(0xffffff,2.4); key.position.set(4,6,5); s
 const grid = new THREE.GridHelper(10,50,0x52748a,0x263c4c); grid.position.y=0; scene.add(grid);
 const axes = new THREE.AxesHelper(2.2); axes.position.set(0,.015,0); scene.add(axes);
 function axisLabel(letter,color,position){const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const ctx=canvas.getContext('2d');ctx.clearRect(0,0,128,128);ctx.fillStyle=color;ctx.font='bold 76px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(letter,64,66);const texture=new THREE.CanvasTexture(canvas);const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}));sprite.position.copy(position);sprite.scale.set(.48,.48,1);scene.add(sprite);return sprite;}
-axisLabelSprites=[axisLabel('X','#ff7777',new THREE.Vector3(2.55,.04,0)),axisLabel('Y','#8ee0a6',new THREE.Vector3(0,2.55,0)),axisLabel('Z','#78baff',new THREE.Vector3(0,.04,2.55))];
-let model = null, wire = false, initialModelTransform = null, surfaceHeatmapGroup = null;
 let axisLabelSprites = [];
+let model = null, wire = false, initialModelTransform = null, surfaceHeatmapGroup = null;
+axisLabelSprites=[axisLabel('X','#ff7777',new THREE.Vector3(2.55,.04,0)),axisLabel('Y','#8ee0a6',new THREE.Vector3(0,2.55,0)),axisLabel('Z','#78baff',new THREE.Vector3(0,.04,2.55))];
 const flow3D = createFlowPreview(scene, () => model);
 function resize(){const w=viewer.clientWidth,h=viewer.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(viewer); resize();
