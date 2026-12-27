@@ -121,34 +121,70 @@ function drawSolverField(result){
   }
 }
 function buildModelMask(nx,ny){
- if(!model)return null;
+ if(!model)throw new Error('Import an STL or OBJ model before running the imported-model test.');
  const points=[];
  model.updateMatrixWorld(true);
- const plane=$('projectionPlane')?.value||'xz';model.traverse(obj=>{if(!obj.isMesh)return;const pos=obj.geometry.attributes.position;const v=new THREE.Vector3();for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(obj.matrixWorld);points.push(plane==='xy'?[v.x,v.y]:plane==='zy'?[v.z,v.y]:[v.x,v.z]);}});
- if(points.length<3)return null;
- const sorted=points.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ const plane=$('projectionPlane')?.value||'xz';
+ // Large STL files can contain hundreds of thousands of triangle vertices.
+ // Sampling bounds the work done synchronously on the UI thread.
+ const MAX_POINTS=16000;
+ let remaining=MAX_POINTS;
+ model.traverse(obj=>{
+  if(!obj.isMesh||remaining<=0)return;
+  const pos=obj.geometry?.attributes?.position;if(!pos)return;
+  const stride=Math.max(1,Math.ceil(pos.count/remaining));
+  const v=new THREE.Vector3();
+  for(let i=0;i<pos.count&&remaining>0;i+=stride){
+   v.fromBufferAttribute(pos,i).applyMatrix4(obj.matrixWorld);
+   points.push(plane==='xy'?[v.x,v.y]:plane==='zy'?[v.z,v.y]:[v.x,v.z]);
+   remaining--;
+  }
+ });
+ if(points.length<3)throw new Error('The imported model does not contain enough mesh vertices for a 2D projection.');
+ points.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
  const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
- const lower=[];for(const p of sorted){while(lower.length>=2&&cross(lower.at(-2),lower.at(-1),p)<=0)lower.pop();lower.push(p);}
- const upper=[];for(let i=sorted.length-1;i>=0;i--){const p=sorted[i];while(upper.length>=2&&cross(upper.at(-2),upper.at(-1),p)<=0)upper.pop();upper.push(p);}
- const hull=lower.slice(0,-1).concat(upper.slice(0,-1));if(hull.length<3)return null;
- const minX=Math.min(...hull.map(p=>p[0])),maxX=Math.max(...hull.map(p=>p[0])),minZ=Math.min(...hull.map(p=>p[1])),maxZ=Math.max(...hull.map(p=>p[1]));
+ const lower=[];for(const p of points){while(lower.length>=2&&cross(lower.at(-2),lower.at(-1),p)<=0)lower.pop();lower.push(p);}
+ const upper=[];for(let i=points.length-1;i>=0;i--){const p=points[i];while(upper.length>=2&&cross(upper.at(-2),upper.at(-1),p)<=0)upper.pop();upper.push(p);}
+ let hull=lower.slice(0,-1).concat(upper.slice(0,-1));
+ if(hull.length<3)throw new Error('The selected projection is too flat to create a 2D obstacle. Try a different projection plane.');
+ // Cap polygon complexity so rasterising the silhouette stays quick.
+ if(hull.length>256){const sampled=[];for(let i=0;i<256;i++)sampled.push(hull[Math.floor(i*hull.length/256)]);hull=sampled;}
+ let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+ for(const p of hull){minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minZ=Math.min(minZ,p[1]);maxZ=Math.max(maxZ,p[1]);}
  const spanX=Math.max(maxX-minX,1e-6),spanZ=Math.max(maxZ-minZ,1e-6);
  const poly=hull.map(([x,z])=>[Math.round(nx*(.5+(x-(minX+maxX)/2)/spanX*.24)),Math.round(ny*(.5+(z-(minZ+maxZ)/2)/spanZ*.24))]);
- const mask=new Uint8Array(nx*ny);for(let y=1;y<ny-1;y++)for(let x=0;x<nx;x++){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))inside=!inside;}if(inside)mask[y*nx+x]=1;}
+ const mask=new Uint8Array(nx*ny);
+ for(let y=1;y<ny-1;y++)for(let x=0;x<nx;x++){
+  let inside=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+   const [xi,yi]=poly[i],[xj,yj]=poly[j];
+   if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))inside=!inside;
+  }
+  if(inside)mask[y*nx+x]=1;
+ }
+ if(!mask.some(Boolean))throw new Error('The selected projection produced an empty obstacle. Try another projection plane.');
  return Array.from(mask);
 }
 $('solverRe')?.addEventListener('input',e=>$('solverReValue').textContent=e.target.value);
 $('runSolver')?.addEventListener('click',()=>{
-  if(!window.Worker){$('solverStatus').textContent='WORKERS NOT SUPPORTED';return;}
-  if($('solverObstacle').value==='model'&&!model){$('solverStatus').textContent='LOAD A MODEL FIRST';$('solverInfo').textContent='Import an STL or OBJ model in the 3D inspector before selecting its projected silhouette.';return;}
-  solverWorker?.terminate();
-  solverWorker=new Worker(new URL('./cfd-worker.js',import.meta.url),{type:'module'});
+  const obstacle=$('solverObstacle').value;
+  if(!window.Worker){$('solverStatus').textContent='WORKERS NOT SUPPORTED';$('solverInfo').textContent='This browser does not support background workers. Try a current version of Chrome, Edge or Firefox.';return;}
+  if(obstacle==='model'&&!model){$('solverStatus').textContent='LOAD A MODEL FIRST';$('solverInfo').textContent='Import an STL or OBJ model in the 3D inspector before selecting its projected silhouette.';return;}
+  // Prepare the mask before disabling controls, and surface any projection errors.
+  let mask=null;
+  try{if(obstacle==='model'){ $('solverStatus').textContent='PREPARING MODEL';$('solverInfo').textContent='Projecting the imported mesh into a bounded 2D silhouette…';mask=buildModelMask(220,100);}}
+  catch(error){$('solverStatus').textContent='MODEL PROJECTION ERROR';$('solverInfo').textContent=error?.message||'Could not create a 2D projection from this model.';return;}
+  solverWorker?.terminate();solverWorker=null;
+  try{solverWorker=new Worker(new URL('./cfd-worker.js',import.meta.url),{type:'module'});}
+  catch(error){$('solverStatus').textContent='WORKER START ERROR';$('solverInfo').textContent='Could not start the numerical worker: '+(error?.message||'unknown browser error');return;}
+  const worker=solverWorker;
   solverStartedAt=performance.now();
   $('runSolver').disabled=true;$('cancelSolver').hidden=false;
   $('solverStatus').textContent='INITIALISING';$('solverProgressBar').style.width='0%';
   $('solverProgressText').textContent='Preparing numerical grid';$('solverProgressPct').textContent='0%';
   $('solverInfo').textContent='Calculating a 2D D2Q9 lattice-Boltzmann flow field…';
-  solverWorker.onmessage=event=>{
+  const finish=()=>{if(solverWorker===worker){worker.terminate();solverWorker=null;}$('runSolver').disabled=false;$('cancelSolver').hidden=true;};
+  worker.onmessage=event=>{
     const message=event.data;
     if(message.type==='progress'){
       $('solverStatus').textContent='RUNNING · '+message.step+'/'+message.total;
@@ -156,29 +192,29 @@ $('runSolver')?.addEventListener('click',()=>{
       $('solverProgressPct').textContent=message.percent+'%';
       $('solverProgressBar').style.width=message.percent+'%';
     }else if(message.type==='result'){
-      const r=message.result,elapsed=((performance.now()-solverStartedAt)/1000).toFixed(2);
-      drawSolverField(r);
-      $('solverMaxVelocity').textContent=r.maxSpeed.toFixed(4);
-      $('solverMeanPressure').textContent=r.meanPressure.toExponential(3);
-      $('solverRuntime').textContent=elapsed+' s';
-      $('solverStatus').textContent='COMPLETE · FIELD COMPUTED';
-      $('solverProgressText').textContent='Simulation complete';
-      $('solverProgressPct').textContent='100%';$('solverProgressBar').style.width='100%';
-      $('solverInfo').textContent='Completed '+r.steps.toLocaleString()+' iterations at Re = '+r.reynolds+' using the '+r.obstacle+' benchmark. Results are a 2D lattice-unit approximation; inspect the methodology and limitations before interpreting them.';
-      $('runSolver').disabled=false;$('cancelSolver').hidden=true;
-      solverWorker.terminate();solverWorker=null;
+      try{
+       const r=message.result,elapsed=((performance.now()-solverStartedAt)/1000).toFixed(2);
+       drawSolverField(r);
+       $('solverMaxVelocity').textContent=r.maxSpeed.toFixed(4);
+       $('solverMeanPressure').textContent=r.meanPressure.toExponential(3);
+       $('solverRuntime').textContent=elapsed+' s';
+       $('solverStatus').textContent='COMPLETE · FIELD COMPUTED';
+       $('solverProgressText').textContent='Simulation complete';
+       $('solverProgressPct').textContent='100%';$('solverProgressBar').style.width='100%';
+       $('solverInfo').textContent='Completed '+r.steps.toLocaleString()+' iterations at Re = '+r.reynolds+' using the '+r.obstacle+' benchmark. Results are a 2D lattice-unit approximation; inspect the methodology and limitations before interpreting them.';
+      }catch(error){$('solverStatus').textContent='DISPLAY ERROR';$('solverInfo').textContent=error?.message||'Could not display the computed field.';}
+      finish();
     }else if(message.type==='error'){
-      $('solverStatus').textContent='SOLVER ERROR';$('solverInfo').textContent=message.message;
-      $('runSolver').disabled=false;$('cancelSolver').hidden=true;
-      solverWorker.terminate();solverWorker=null;
+      $('solverStatus').textContent='SOLVER ERROR';$('solverInfo').textContent=message.message||'The solver reported an unknown error.';finish();
     }
   };
-  solverWorker.onerror=()=>{
-    $('solverStatus').textContent='SOLVER ERROR';$('solverInfo').textContent='The browser worker could not start. Reload the page and try again.';
-    $('runSolver').disabled=false;$('cancelSolver').hidden=true;
-    solverWorker?.terminate();solverWorker=null;
+  worker.onerror=event=>{
+    $('solverStatus').textContent='WORKER ERROR';$('solverInfo').textContent='The numerical worker failed: '+(event.message||'check browser console for details.');
+    finish();
   };
-  solverWorker.postMessage({type:'run',options:{obstacle:$('solverObstacle').value,reynolds:Number($('solverRe').value),steps:Number($('solverSteps').value),nx:220,ny:100,mask:$('solverObstacle').value==='model'?buildModelMask(220,100):null}});
+  worker.onmessageerror=()=>{$('solverStatus').textContent='WORKER MESSAGE ERROR';$('solverInfo').textContent='The worker returned data the page could not read.';finish();};
+  try{worker.postMessage({type:'run',options:{obstacle,reynolds:Number($('solverRe').value),steps:Number($('solverSteps').value),nx:220,ny:100,mask}});}
+  catch(error){$('solverStatus').textContent='START ERROR';$('solverInfo').textContent=error?.message||'Could not send the simulation to the worker.';finish();}
 });
 $('cancelSolver')?.addEventListener('click',()=>{
   solverWorker?.terminate();solverWorker=null;
