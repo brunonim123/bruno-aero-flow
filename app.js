@@ -41,7 +41,7 @@ const flow3D = createFlowPreview(scene, () => model);
 function resize(){const w=viewer.clientWidth,h=viewer.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(viewer); resize();
 function frame(){requestAnimationFrame(frame);controls.update();flow3D.update(1/60);renderer.render(scene,camera)} frame();
-function clearModel(){if(model){transform.detach();scene.remove(model);model.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}});model=null;initialModelTransform=null} $('viewerPlaceholder').style.display='flex';$('modelStatus').textContent='NO MODEL LOADED';$('vertexInfo').textContent='GEOMETRY: —';$('modelPosition').textContent='NO MODEL';}
+function clearModel(){clear3DField();if(model){transform.detach();scene.remove(model);model.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}});model=null;initialModelTransform=null} $('viewerPlaceholder').style.display='flex';$('modelStatus').textContent='NO MODEL LOADED';$('vertexInfo').textContent='GEOMETRY: —';$('modelPosition').textContent='NO MODEL';}
 function fitObject(object){
  const rawBox=new THREE.Box3().setFromObject(object),rawSize=rawBox.getSize(new THREE.Vector3());
  const max=Math.max(rawSize.x,rawSize.y,rawSize.z)||1;object.scale.setScalar(3/max);object.updateMatrixWorld(true);
@@ -330,4 +330,63 @@ $('cancelSolver')?.addEventListener('click',()=>{
   solverWorker?.terminate();solverWorker=null;
   $('solverStatus').textContent='STOPPED';$('solverInfo').textContent='Simulation stopped by user.';
   $('runSolver').disabled=false;$('cancelSolver').hidden=true;
+});
+
+$('solver3dRe')?.addEventListener('input',e=>$('solver3dReValue').textContent=e.target.value);
+$('solver3dSpeed')?.addEventListener('input',e=>$('solver3dSpeedValue').textContent=e.target.value+' m/s');
+$('runSolver3D')?.addEventListener('click',()=>{
+ if(!window.Worker){$('solver3dStatus').textContent='WORKERS NOT SUPPORTED';$('solver3dInfo').textContent='This browser does not support module workers. Use a current Chrome, Edge or Firefox browser.';return;}
+ if(!model){$('solver3dStatus').textContent='IMPORT A MODEL FIRST';$('solver3dInfo').textContent='Import a closed STL or OBJ mesh in the 3D inspector before starting the 3D mesh simulation.';return;}
+ const res=Number($('solver3dResolution').value);
+ const dims=res===48?{nx:48,ny:32,nz:32}:res===80?{nx:80,ny:48,nz:48}:{nx:64,ny:40,nz:40};
+ let input;
+ try{input=build3DMeshInput(dims.nx,dims.ny,dims.nz);}
+ catch(error){$('solver3dStatus').textContent='GEOMETRY PREPARATION ERROR';$('solver3dInfo').textContent=error?.message||'Could not prepare imported mesh.';return;}
+ cfd3dWorker?.terminate();cfd3dWorker=null;
+ try{cfd3dWorker=new Worker(new URL('./cfd-3d-worker.js',import.meta.url),{type:'module'});}
+ catch(error){$('solver3dStatus').textContent='WORKER START ERROR';$('solver3dInfo').textContent=error?.message||'Could not start 3D solver worker.';return;}
+ const worker=cfd3dWorker,domain=input.domain;
+ cfd3dStartedAt=performance.now();
+ $('runSolver3D').disabled=true;$('cancelSolver3D').hidden=false;
+ $('solver3dStatus').textContent='INITIALISING D3Q19';
+ $('solver3dProgressText').textContent='Voxelising imported surface and preparing 3D grid';
+ $('solver3dProgressBar').style.width='0%';
+ $('solver3dInfo').textContent='Preparing '+input.triangles.length.toLocaleString()+' sampled mesh triangles for 3D voxelisation. Flow direction is +X.';
+ const finish=()=>{if(cfd3dWorker===worker){worker.terminate();cfd3dWorker=null;}$('runSolver3D').disabled=false;$('cancelSolver3D').hidden=true;};
+ worker.onmessage=event=>{
+  const message=event.data;
+  if(message.type==='progress'){
+   $('solver3dStatus').textContent='SOLVING · '+message.step+'/'+message.total;
+   $('solver3dProgressText').textContent='D3Q19 collision and streaming · '+message.percent+'%';
+   $('solver3dProgressBar').style.width=message.percent+'%';
+  }else if(message.type==='result'){
+   try{
+    const r=message.result,elapsed=((performance.now()-cfd3dStartedAt)/1000).toFixed(2);
+    const display=render3DField(r,domain);
+    let modelCells=0;
+    for(let z=1;z<r.nz-1;z++)for(let y=1;y<r.ny-1;y++)for(let x=1;x<r.nx-1;x++)if(r.solid[(z*r.ny+y)*r.nx+x])modelCells++;
+    $('solver3dPeak').textContent=r.maxSpeed.toFixed(4);
+    $('solver3dMean').textContent=r.meanSpeed.toFixed(4);
+    $('solver3dCells').textContent=modelCells.toLocaleString();
+    $('solver3dRuntime').textContent=elapsed+' s';
+    $('solver3dStatus').textContent='COMPLETE · 3D FIELD COMPUTED';
+    $('solver3dProgressText').textContent='Simulation complete · '+display.points.toLocaleString()+' 3D field samples rendered';
+    $('solver3dProgressBar').style.width='100%';
+    $('solver3dInfo').textContent='D3Q19 BGK completed '+r.steps.toLocaleString()+' iterations on '+r.nx+' × '+r.ny+' × '+r.nz+' cells at Re '+r.reynolds+'. Rendered '+display.points.toLocaleString()+' velocity samples and '+display.streamSegments.toLocaleString()+' streamline segments. Peak/mean velocities are lattice units, not calibrated m/s. '+(modelCells?'The imported surface produced '+modelCells.toLocaleString()+' solid voxels.':'WARNING: no interior solid voxels were detected; this mesh may be open or non-watertight, so the run behaved like an empty channel.')+' This prototype has no turbulence closure or validated aerodynamic force coefficients.';
+   }catch(error){$('solver3dStatus').textContent='DISPLAY ERROR';$('solver3dInfo').textContent=error?.message||'Could not display the computed 3D field.';}
+   finish();
+  }else if(message.type==='error'){
+   $('solver3dStatus').textContent='SOLVER ERROR';$('solver3dInfo').textContent=message.message||'The 3D solver failed.';finish();
+  }
+ };
+ worker.onerror=event=>{$('solver3dStatus').textContent='WORKER ERROR';$('solver3dInfo').textContent='The 3D worker failed: '+(event.message||'check browser console.');finish();};
+ worker.onmessageerror=()=>{$('solver3dStatus').textContent='WORKER MESSAGE ERROR';$('solver3dInfo').textContent='The browser could not read the 3D solver result.';finish();};
+ try{
+  worker.postMessage({type:'run3d',options:{...dims,steps:Number($('solver3dSteps').value),reynolds:Number($('solver3dRe').value),inletSpeed:Number($('solver3dSpeed').value),triangles:input.triangles,bounds:input.bounds}});
+ }catch(error){$('solver3dStatus').textContent='START ERROR';$('solver3dInfo').textContent=error?.message||'Could not send the mesh to the 3D solver.';finish();}
+});
+$('cancelSolver3D')?.addEventListener('click',()=>{
+ cfd3dWorker?.terminate();cfd3dWorker=null;
+ $('solver3dStatus').textContent='STOPPED';$('solver3dInfo').textContent='3D simulation stopped by user.';
+ $('runSolver3D').disabled=false;$('cancelSolver3D').hidden=true;
 });
