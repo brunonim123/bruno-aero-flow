@@ -77,7 +77,7 @@ export async function run3DSimulation(options={},onProgress=()=>{}){
  const inletU=.025+(inlet/100)*.025;
  const characteristic=Math.max(8,Math.min(ny,nz)*.45);
  const viscosity=inletU*characteristic/reynolds;
- const tau=clamp(.5+3*viscosity,.535,1.25),omega=1/tau;
+ const tau=clamp(.5+3*viscosity,.65,1.25),omega=1/tau;
  const f=new Float32Array(total),next=new Float32Array(total);
  const index=(x,y,z)=>(z*ny+y)*nx+x;
  for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++)for(let x=0;x<nx;x++){
