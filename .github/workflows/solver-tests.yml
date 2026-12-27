@@ -14,4 +14,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node --check app.js && node --check cfd-3d-engine.js && node --check cfd-3d-worker.js && node --check flow-3d.js
       - run: node --test tests/*.test.mjs
