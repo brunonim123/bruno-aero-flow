@@ -28,7 +28,7 @@ controls.zoomSpeed = 1.05;
 const transform = new TransformControls(camera,renderer.domElement);
 scene.add(transform.getHelper());
 transform.addEventListener('dragging-changed',event=>{controls.enabled=!event.value;});
-transform.addEventListener('change',()=>{if(model)model.updateMatrixWorld(true)});
+transform.addEventListener('change',()=>{if(model){model.updateMatrixWorld(true);const p=model.position;$('modelPosition').textContent=`X ${p.x.toFixed(2)} · Y ${p.y.toFixed(2)} · Z ${p.z.toFixed(2)}`;}});
 scene.add(new THREE.HemisphereLight(0xd8edff,0x23303b,2.1));
 const key = new THREE.DirectionalLight(0xffffff,2.4); key.position.set(4,6,5); scene.add(key);
 const grid = new THREE.GridHelper(10,50,0x52748a,0x263c4c); grid.position.y=0; scene.add(grid);
@@ -49,7 +49,7 @@ function fitObject(object){
  scene.add(object);model=object;transform.attach(model);transform.setMode('translate');controls.target.copy(target);
  const distance=Math.max(4,size.length()*1.8);camera.position.set(distance*.72,distance*.55,distance);camera.near=Math.max(.001,distance/1000);camera.far=Math.max(100,distance*100);camera.updateProjectionMatrix();controls.update();
  initialModelTransform={position:object.position.clone(),rotation:object.rotation.clone(),scale:object.scale.clone()};
- $('viewerPlaceholder').style.display='none';$('modelStatus').textContent='MODEL LOADED · GROUNDED';$('modelPosition').textContent='X 0 · Z 0 · BASE Y 0';
+ $('viewerPlaceholder').style.display='none';$('modelStatus').textContent='MODEL LOADED · GROUNDED';$('modelPosition').textContent=`X ${object.position.x.toFixed(2)} · Y ${object.position.y.toFixed(2)} · Z ${object.position.z.toFixed(2)}`;
  const meshes=[];object.traverse(o=>{if(o.isMesh)meshes.push(o)});
  const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?m.geometry.index.count/3:m.geometry.attributes.position.count/3),0);
  $('vertexInfo').textContent='MESHES: '+meshes.length+' · TRIANGLES: '+Math.round(triangles).toLocaleString();
