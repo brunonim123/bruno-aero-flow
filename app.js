@@ -96,29 +96,46 @@ calculate();
  */
 let solverWorker=null,solverStartedAt=0;
 const solverCanvas=$('solverCanvas');
+let solverAnimationFrame=0,solverVisual=null;
 function drawSolverField(result){
   if(!solverCanvas)return;
   const {nx,ny,speed,ux,uy,solid,maxSpeed}=result;
   solverCanvas.width=nx;solverCanvas.height=ny;
   const ctx=solverCanvas.getContext('2d'),image=ctx.createImageData(nx,ny);
-  const low=[8,22,38],mid=[25,126,165],high=[246,222,155];
+  const stops=[[9,30,54],[38,190,126],[255,75,67]];
   const mix=(a,b,t)=>a+(b-a)*t;
   for(let i=0;i<nx*ny;i++){
     const p=i*4;
-    if(solid[i]){image.data[p]=205;image.data[p+1]=222;image.data[p+2]=232;image.data[p+3]=255;continue;}
+    if(solid[i]){image.data[p]=196;image.data[p+1]=211;image.data[p+2]=222;image.data[p+3]=255;continue;}
     const t=Math.max(0,Math.min(1,speed[i]/Math.max(maxSpeed,.00001)));
-    const a=t<.58?low:mid,b=t<.58?mid:high,k=t<.58?t/.58:(t-.58)/.42;
+    const seg=t<.5?0:1,k=t<.5?t*2:(t-.5)*2,a=stops[seg],b=stops[seg+1];
     image.data[p]=mix(a[0],b[0],k);image.data[p+1]=mix(a[1],b[1],k);image.data[p+2]=mix(a[2],b[2],k);image.data[p+3]=255;
   }
-  ctx.putImageData(image,0,0);
-  ctx.strokeStyle='rgba(240,248,252,.78)';ctx.fillStyle='rgba(240,248,252,.78)';ctx.lineWidth=.8;
-  for(let y=7;y<ny-5;y+=9)for(let x=9;x<nx-8;x+=10){
-    const i=y*nx+x;if(solid[i])continue;
-    const dx=ux[i]/Math.max(maxSpeed,.00001)*4,dy=uy[i]/Math.max(maxSpeed,.00001)*4;
-    if(Math.hypot(dx,dy)<.5)continue;
-    const ex=x+dx,ey=y+dy;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(ex,ey);ctx.stroke();
-    const angle=Math.atan2(dy,dx),head=1.7;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex-head*Math.cos(angle-.55),ey-head*Math.sin(angle-.55));ctx.lineTo(ex-head*Math.cos(angle+.55),ey-head*Math.sin(angle+.55));ctx.closePath();ctx.fill();
-  }
+  const particles=Array.from({length:150},(_,i)=>({x:2+(i%3),y:2+(i*37%(ny-4))}));
+  solverVisual={result,image,particles};
+  if(solverAnimationFrame)cancelAnimationFrame(solverAnimationFrame);
+  const draw=()=>{
+    if(!solverVisual)return;
+    ctx.putImageData(solverVisual.image,0,0);
+    ctx.strokeStyle='rgba(245,250,255,.82)';ctx.fillStyle='rgba(245,250,255,.82)';ctx.lineWidth=.75;
+    for(let y=7;y<ny-5;y+=9)for(let x=9;x<nx-8;x+=10){
+      const i=y*nx+x;if(solid[i])continue;
+      const dx=ux[i]/Math.max(maxSpeed,.00001)*4,dy=uy[i]/Math.max(maxSpeed,.00001)*4;
+      if(Math.hypot(dx,dy)<.5)continue;
+      const ex=x+dx,ey=y-dy;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(ex,ey);ctx.stroke();
+      const angle=Math.atan2(-dy,dx),head=1.7;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex-head*Math.cos(angle-.55),ey-head*Math.sin(angle-.55));ctx.lineTo(ex-head*Math.cos(angle+.55),ey-head*Math.sin(angle+.55));ctx.closePath();ctx.fill();
+    }
+    ctx.fillStyle='rgba(255,255,255,.96)';
+    for(const p of particles){
+      const x=Math.max(1,Math.min(nx-2,Math.round(p.x))),y=Math.max(1,Math.min(ny-2,Math.round(p.y))),i=y*nx+x;
+      if(solid[i]){p.x=2;p.y=2+Math.random()*(ny-4);continue;}
+      ctx.beginPath();ctx.arc(p.x,p.y,1.05,0,Math.PI*2);ctx.fill();
+      p.x+=Math.max(.12,ux[i]*15);p.y-=uy[i]*15;
+      if(p.x>nx-2){p.x=2;p.y=2+Math.random()*(ny-4);}
+    }
+    solverAnimationFrame=requestAnimationFrame(draw);
+  };
+  draw();
 }
 function buildModelMask(nx,ny){
  if(!model)throw new Error('Import an STL or OBJ model before running the imported-model test.');
@@ -166,6 +183,8 @@ function buildModelMask(nx,ny){
  return Array.from(mask);
 }
 $('solverRe')?.addEventListener('input',e=>$('solverReValue').textContent=e.target.value);
+$('solverSpeed')?.addEventListener('input',e=>$('solverSpeedValue').textContent=e.target.value+' m/s');
+$('solverObstacle')?.addEventListener('change',()=>{const isModel=$('solverObstacle').value==='model';$('runSolver').textContent=isModel?'RUN IMPORTED MODEL TEST ↗':'RUN 2D SIMULATION ↗';});
 $('runSolver')?.addEventListener('click',()=>{
   const obstacle=$('solverObstacle').value;
   if(!window.Worker){$('solverStatus').textContent='WORKERS NOT SUPPORTED';$('solverInfo').textContent='This browser does not support background workers. Try a current version of Chrome, Edge or Firefox.';return;}
@@ -196,12 +215,13 @@ $('runSolver')?.addEventListener('click',()=>{
        const r=message.result,elapsed=((performance.now()-solverStartedAt)/1000).toFixed(2);
        drawSolverField(r);
        $('solverMaxVelocity').textContent=r.maxSpeed.toFixed(4);
+       $('solverInletSpeed').textContent=r.flowSpeed+' m/s';
        $('solverMeanPressure').textContent=r.meanPressure.toExponential(3);
        $('solverRuntime').textContent=elapsed+' s';
        $('solverStatus').textContent='COMPLETE · FIELD COMPUTED';
        $('solverProgressText').textContent='Simulation complete';
        $('solverProgressPct').textContent='100%';$('solverProgressBar').style.width='100%';
-       $('solverInfo').textContent='Completed '+r.steps.toLocaleString()+' iterations at Re = '+r.reynolds+' using the '+r.obstacle+' benchmark. Results are a 2D lattice-unit approximation; inspect the methodology and limitations before interpreting them.';
+       $('solverInfo').textContent='Completed '+r.steps.toLocaleString()+' iterations at Re = '+r.reynolds+' with '+r.flowSpeed+' m/s inlet speed using '+r.obstacle+'. Animated tracers and arrows show the computed 2D velocity field. This is a simplified projection, not 3D CFD.';
       }catch(error){$('solverStatus').textContent='DISPLAY ERROR';$('solverInfo').textContent=error?.message||'Could not display the computed field.';}
       finish();
     }else if(message.type==='error'){
@@ -213,7 +233,7 @@ $('runSolver')?.addEventListener('click',()=>{
     finish();
   };
   worker.onmessageerror=()=>{$('solverStatus').textContent='WORKER MESSAGE ERROR';$('solverInfo').textContent='The worker returned data the page could not read.';finish();};
-  try{worker.postMessage({type:'run',options:{obstacle,reynolds:Number($('solverRe').value),steps:Number($('solverSteps').value),nx:220,ny:100,mask}});}
+  try{worker.postMessage({type:'run',options:{obstacle,reynolds:Number($('solverRe').value),flowSpeed:Number($('solverSpeed')?.value||$('speed').value),steps:Number($('solverSteps').value),nx:220,ny:100,mask}});}
   catch(error){$('solverStatus').textContent='START ERROR';$('solverInfo').textContent=error?.message||'Could not send the simulation to the worker.';finish();}
 });
 $('cancelSolver')?.addEventListener('click',()=>{

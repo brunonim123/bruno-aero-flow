@@ -31,3 +31,8 @@
 .axis-x{color:#ff7777}.axis-y{color:#8ee0a6}.axis-z{color:#78baff}
 #modelPosition{margin-left:auto;color:var(--accent)}
 .viewer-toolbar .tool-button:focus-visible,.viewer-toolbar .upload-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Interactive solver visualisation */
+.legend-low{background:#092036}.legend-mid{background:#26be7e}.legend-high{background:#ff4b43}.legend-solid{background:#c4d3de}
+#solverCanvas{image-rendering:auto;aspect-ratio:2.2;max-height:560px;object-fit:fill}
+.solver-controls input[type=range]{cursor:pointer}
