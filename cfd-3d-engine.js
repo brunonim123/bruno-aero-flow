@@ -87,6 +87,9 @@ export async function run3DSimulation(options={},onProgress=()=>{}){
  const applyInlet=a=>{
   for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++){const i=index(0,y,z);if(!solid[i])for(let q=0;q<Q;q++)a[q*n+i]=equilibrium(q,1,inletU,0,0);}
  };
+ const applyOutlet=a=>{
+  for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++){const i=index(nx-1,y,z),near=index(nx-2,y,z);for(let q=0;q<Q;q++)a[q*n+i]=a[q*n+near];}
+ };
  applyInlet(f);
  for(let step=0;step<steps;step++){
   next.fill(0);
@@ -100,12 +103,13 @@ export async function run3DSimulation(options={},onProgress=()=>{}){
     const c=V[q],post=f[q*n+i]-omega*(f[q*n+i]-equilibrium(q,rho,ux,uy,uz));
     const tx=x+c[0],ty=y+c[1],tz=z+c[2];
     if(tx<0||tx>=nx||ty<=0||ty>=ny-1||tz<=0||tz>=nz-1)continue;
+    if(ty<=0||ty>=ny-1||tz<=0||tz>=nz-1){next[OPP[q]*n+i]+=post;continue;}
     const target=index(tx,ty,tz);
     if(solid[target])next[OPP[q]*n+i]+=post;
     else next[q*n+target]+=post;
    }
   }
-  f.set(next);applyInlet(f);
+  f.set(next);applyInlet(f);applyOutlet(f);
   if(step%20===0||step===steps-1){onProgress({step:step+1,total:steps,percent:Math.round((step+1)/steps*100)});await new Promise(resolve=>setTimeout(resolve,0));}
  }
  const uxField=new Float32Array(n),uyField=new Float32Array(n),uzField=new Float32Array(n),speedField=new Float32Array(n),pressure=new Float32Array(n);
