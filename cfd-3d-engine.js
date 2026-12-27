@@ -102,7 +102,7 @@ export async function run3DSimulation(options={},onProgress=()=>{}){
    for(let q=0;q<Q;q++){
     const c=V[q],post=f[q*n+i]-omega*(f[q*n+i]-equilibrium(q,rho,ux,uy,uz));
     const tx=x+c[0],ty=y+c[1],tz=z+c[2];
-    if(tx<0||tx>=nx||ty<=0||ty>=ny-1||tz<=0||tz>=nz-1)continue;
+    if(tx<0||tx>=nx)continue;
     if(ty<=0||ty>=ny-1||tz<=0||tz>=nz-1){next[OPP[q]*n+i]+=post;continue;}
     const target=index(tx,ty,tz);
     if(solid[target])next[OPP[q]*n+i]+=post;
