@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d13">
+<title>BRUNO AERO FLOW — Fluid Engineering Workspace</title>
+<meta name="description" content="An open-source educational fluid-flow workspace by BRUNO AERO. Inspect 3D geometry and explore fluid properties in your browser.">
+<link rel="stylesheet" href="styles.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header class="topbar">
+<a class="brand" href="#top"><span class="brand-mark">BA</span><span>BRUNO AERO <b>FLOW</b></span></a>
+<nav><a class="active" href="#workspace">WORKSPACE</a><a href="#method">METHODOLOGY</a><a href="#portfolio">PORTFOLIO</a><a href="https://github.com/brunonim123/bruno-aero-flow" target="_blank" rel="noreferrer">GITHUB ↗</a></nav>
+<button class="mobile-menu" id="mobileMenu" aria-label="Toggle navigation">☰</button>
+</header>
+<main id="top">
+<section class="hero">
+<div class="hero-copy"><p class="eyebrow">OPEN-SOURCE ENGINEERING WORKSPACE <span> / BA-FLOW 001</span></p><h1>UNDERSTAND<br><em>THE FLOW.</em></h1><p class="lede">A browser-based workspace for 3D geometry inspection and educational fluid-flow analysis. Import a model, define the environment and explore the physics behind the numbers.</p><div class="hero-actions"><a class="button primary" href="#workspace">OPEN WORKSPACE ↓</a><a class="button secondary" href="https://github.com/brunonim123/bruno-aero-flow" target="_blank" rel="noreferrer">VIEW SOURCE ↗</a></div><p class="status-line"><i></i> EARLY DEVELOPMENT · EDUCATIONAL TOOL</p></div>
+<div class="hero-visual"><div class="visual-grid"></div><div class="visual-ring ring-a"></div><div class="visual-ring ring-b"></div><div class="visual-label label-top">FLUID DYNAMICS / 001</div><div class="visual-model"><div class="model-core"></div><div class="flow-line line-a"></div><div class="flow-line line-b"></div><div class="flow-line line-c"></div></div><div class="visual-label label-bottom">GEOMETRY → PHYSICS → INSIGHT</div></div>
+</section>
+<section class="workspace section" id="workspace">
+<div class="section-heading"><div><p class="eyebrow">01 / INTERACTIVE WORKSPACE</p><h2>MODEL <em>INSPECTOR.</em></h2></div><span class="section-code">BA-FLOW / PREVIEW</span></div>
+<div class="workspace-grid">
+<div class="viewer-panel panel">
+<div class="panel-head"><div><span class="live-dot"></span> GEOMETRY VIEWPORT</div><span id="modelStatus">NO MODEL LOADED</span></div>
+<div id="viewer" class="viewer"><div class="viewer-placeholder" id="viewerPlaceholder"><div class="placeholder-icon">◇</div><strong>YOUR MODEL GOES HERE</strong><span>Upload an STL or OBJ file to inspect it in 3D.</span><label class="upload-button" for="modelFile">＋ IMPORT 3D MODEL</label></div><div class="viewer-overlay"><span id="vertexInfo">GEOMETRY: —</span><span>ROTATE · ZOOM · PAN</span></div></div>
+<div class="viewer-toolbar"><label class="upload-button small" for="modelFile">IMPORT MODEL</label><input id="modelFile" type="file" accept=".stl,.obj,model/stl,text/plain" hidden><button id="resetView" class="tool-button">RESET VIEW</button><button id="wireframe" class="tool-button">WIREFRAME: OFF</button><button id="clearModel" class="tool-button">CLEAR</button></div>
+<p class="file-note">Supported: STL and OBJ · Files are processed locally in your browser and are not uploaded.</p>
+</div>
+<aside class="settings-panel panel">
+<div class="panel-head"><span>ENVIRONMENT SETTINGS</span><span>02 / INPUT</span></div>
+<div class="field"><label for="fluid">FLUID</label><select id="fluid"><option value="air">Air</option><option value="water">Water</option></select></div>
+<div class="field"><label for="speed">FLOW SPEED <span id="speedValue">20 m/s</span></label><input id="speed" type="range" min="0" max="100" value="20"><div class="range-labels"><span>0 m/s</span><span>100 m/s</span></div></div>
+<div class="field"><label>FLOW DIRECTION</label><div class="direction-grid"><button class="direction active" data-direction="x">X →</button><button class="direction" data-direction="-x">← X</button><button class="direction" data-direction="y">Y ↑</button><button class="direction" data-direction="-y">Y ↓</button><button class="direction" data-direction="z">Z ⊙</button><button class="direction" data-direction="-z">Z ⊗</button></div></div>
+<div class="field"><label for="length">REFERENCE LENGTH <span class="hint">(metres)</span></label><input id="length" type="number" min="0.001" max="100" step="0.01" value="1"></div>
+<div class="field"><label for="temperature">TEMPERATURE <span id="tempValue">20 °C</span></label><input id="temperature" type="range" min="-10" max="50" value="20"><div class="range-labels"><span>-10 °C</span><span>50 °C</span></div></div>
+<button id="calculate" class="button primary full">CALCULATE FLUID PROPERTIES ↗</button>
+<p class="disclaimer">These calculations use idealised reference properties. They are not a CFD solution and do not predict forces on the uploaded geometry.</p>
+</aside>
+</div>
+</section>
+<section class="results section" id="results">
+<div class="section-heading"><div><p class="eyebrow">02 / CALCULATED OUTPUT</p><h2>FLOW <em>CONDITIONS.</em></h2></div><span class="section-code" id="resultStatus">AWAITING INPUT</span></div>
+<div class="metric-grid">
+<article class="metric panel"><span>REYNOLDS NUMBER</span><strong id="reynolds">—</strong><small>Dimensionless flow-regime indicator</small></article>
+<article class="metric panel"><span>DYNAMIC PRESSURE</span><strong id="dynamicPressure">—</strong><small>½ρv² · Pa</small></article>
+<article class="metric panel"><span>FLUID DENSITY</span><strong id="density">—</strong><small>kg/m³ · reference estimate</small></article>
+<article class="metric panel"><span>DYNAMIC VISCOSITY</span><strong id="viscosity">—</strong><small>Pa·s · reference estimate</small></article>
+</div>
+<div class="notice panel"><span class="notice-icon">i</span><div><strong>What these results mean</strong><p id="interpretation">Choose a fluid and conditions, then calculate to see estimated fluid properties and a Reynolds number based on your reference length. No forces, lift, drag or surface-pressure distribution are calculated in this version.</p></div></div>
+</section>
+<section class="section methodology" id="method">
+<div class="section-heading"><div><p class="eyebrow">03 / TRANSPARENCY FIRST</p><h2>BUILT ON <em>PHYSICS.</em></h2></div><span class="section-code">METHOD / 001</span></div>
+<div class="method-grid"><article class="method-card panel"><span>01</span><h3>GEOMETRY</h3><p>Load and inspect a triangulated 3D mesh in your browser. Geometry is currently visualised, not used in a numerical flow solver.</p></article><article class="method-card panel"><span>02</span><h3>ENVIRONMENT</h3><p>Select air or water, flow speed, direction, temperature and a reference length for transparent calculations.</p></article><article class="method-card panel"><span>03</span><h3>VALIDATION</h3><p>Every result should state its assumptions, units and limitations. Future solver work will require benchmark cases and independent validation.</p></article></div>
+</section>
+<section class="section portfolio" id="portfolio"><div class="section-heading"><div><p class="eyebrow">04 / PROJECT</p><h2>THE BRUNO AERO <em>PORTFOLIO.</em></h2></div><span class="section-code">IN DEVELOPMENT</span></div><p class="portfolio-copy">FLOW is an independent open-source software project within the BRUNO AERO initiative. Development notes, source code, issues and contributions are available on GitHub.</p><div class="portfolio-links"><a class="button primary" href="https://github.com/brunonim123/bruno-aero-flow" target="_blank" rel="noreferrer">FLOW SOURCE CODE ↗</a><a class="button secondary" href="https://brunonim123.github.io/bruno-aero/" target="_blank" rel="noreferrer">BRUNO AERO WEBSITE ↗</a></div></section>
+</main>
+<footer><a class="brand" href="#top"><span class="brand-mark">BA</span><span>BRUNO AERO <b>FLOW</b></span></a><span>OPEN SOURCE · EDUCATIONAL · IN DEVELOPMENT</span><span>© <span id="year"></span> BRUNO AERO</span></footer>
+<script type="module" src="app.js"></script>
+</body></html>
