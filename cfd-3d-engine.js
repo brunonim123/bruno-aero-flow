@@ -36,27 +36,12 @@ function rayTriangleZ(px,py,a,b,c){
  return t>=0?t:null;
 }
 function voxeliseMesh(nx,ny,nz,triangles,bounds){
- const solid=new Uint8Array(nx*ny*nz);
- if(!triangles?.length)return solid;
- const maxTriangles=12000, stride=Math.max(1,Math.ceil(triangles.length/maxTriangles));
- const tris=[];
- for(let i=0;i<triangles.length;i+=stride)tris.push(triangles[i]);
- // The model is voxelised by ray parity along Z. A bounded triangle sample
- // protects the browser worker from pathological uploads.
- for(let y=1;y<ny-1;y++)for(let x=1;x<nx-1;x++){
-  const px=bounds.min[0]+(x+.5)/nx*(bounds.max[0]-bounds.min[0]);
-  const py=bounds.min[1]+(y+.5)/ny*(bounds.max[1]-bounds.min[1]);
-  const hits=[];
-  for(const tri of tris){const z=rayTriangleZ(px,py,tri[0],tri[1],tri[2]);if(z!==null)hits.push(z);}
-  hits.sort((a,b)=>a-b);
-  for(let k=0;k+1<hits.length;k+=2){
-   const z0=hits[k],z1=hits[k+1];
-   const iz0=clamp(Math.floor((z0-bounds.min[2])/(bounds.max[2]-bounds.min[2])*nz),1,nz-2);
-   const iz1=clamp(Math.ceil((z1-bounds.min[2])/(bounds.max[2]-bounds.min[2])*nz),1,nz-2);
-   for(let z=iz0;z<=iz1;z++)solid[(z*ny+y)*nx+x]=1;
-  }
- }
- return solid;
+ const solid=new Uint8Array(nx*ny*nz);if(!triangles?.length)return solid;const minZ=bounds.min[2],spanZ=bounds.max[2]-minZ;
+ for(let y=1;y<ny-1;y++)for(let x=1;x<nx-1;x++){const px=bounds.min[0]+(x+.5)/nx*(bounds.max[0]-bounds.min[0]),py=bounds.min[1]+(y+.5)/ny*(bounds.max[1]-bounds.min[1]),hits=[];
+  for(let t=0;t<triangles.length;t++){const tri=triangles[t],z=rayTriangleZ(px,py,tri[0],tri[1],tri[2]);if(z!==null&&z>=minZ-1e-8&&z<=bounds.max[2]+1e-8)hits.push(z);}
+  hits.sort((a,b)=>a-b);const unique=[];for(const z of hits)if(!unique.length||Math.abs(z-unique[unique.length-1])>1e-6)unique.push(z);
+  for(let k=0;k+1<unique.length;k+=2){const z0=clamp(Math.floor((unique[k]-minZ)/spanZ*nz),1,nz-2),z1=clamp(Math.ceil((unique[k+1]-minZ)/spanZ*nz),1,nz-2);for(let z=z0;z<=z1;z++)solid[(z*ny+y)*nx+x]=1;}
+ }return solid;
 }
 export async function run3DSimulation(options={},onProgress=()=>{}){
  const nx=clamp(Math.round(options.nx||72),32,112);
