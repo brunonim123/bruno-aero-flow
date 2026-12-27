@@ -27,8 +27,8 @@ export function createFlowPreview(scene, getModel) {
     const distance = Math.max(relative.length(), radius * 0.98);
     const ratio = Math.pow(radius / distance, 3);
     const projection = relative.dot(direction);
-    const result = direction.clone().multiplyScalar(1 - ratio)
-      .add(relative.multiplyScalar(3 * ratio * projection / (distance * distance)));
+    const result = direction.clone().multiplyScalar(1 + 0.5 * ratio)
+      .add(relative.multiplyScalar(-1.5 * ratio * projection / (distance * distance)));
     return result.multiplyScalar(speed);
   };
 
