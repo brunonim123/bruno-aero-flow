@@ -20,3 +20,11 @@ test('imported silhouette mask is accepted and preserved',async()=>{
  assert.ok(r.maxSpeed>0&&Number.isFinite(r.maxSpeed));
  for(const v of r.speed)assert.ok(Number.isFinite(v));
 });
+
+
+test('inlet speed setting changes the computed velocity field',async()=>{
+ const slow=await runSimulation({nx:96,ny:48,steps:80,reynolds:100,flowSpeed:10,obstacle:'cylinder'});
+ const fast=await runSimulation({nx:96,ny:48,steps:80,reynolds:100,flowSpeed:80,obstacle:'cylinder'});
+ assert.equal(slow.flowSpeed,10);assert.equal(fast.flowSpeed,80);
+ assert.ok(fast.maxSpeed>slow.maxSpeed,'higher inlet speed should produce a higher computed maximum speed');
+});
