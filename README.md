@@ -20,7 +20,7 @@ The first solver uses a two-dimensional, nine-velocity (D2Q9) lattice-Boltzmann 
 
 **Important limitations:** this is not a validated engineering CFD package. It is a simplified 2D educational implementation in lattice units. It does not yet solve flow around uploaded 3D meshes, perform 3D CFD, model turbulence, or calculate validated lift, drag, structural loads, thermal coupling or certification-grade surface pressure. The airfoil/cylinder presets are idealised 2D benchmark shapes. Results must not be used for real-world design, safety assessments or certification.
 
-The imported-model option now links the geometry viewer to the 2D solver by projecting the model's X-Z top-view points into a convex-hull obstacle mask. This is only a coarse 2D silhouette approximation: it discards height, overhangs, concavities and 3D flow effects. The physical-property calculator reports approximate reference values; those values are not automatically coupled to the lattice solver's dimensionless Reynolds-number input.
+The imported-model option now links the geometry viewer to the 2D solver by projecting the model into a selectable X-Z top, X-Y front or Z-Y side-view convex-hull obstacle mask. This is only a coarse 2D silhouette approximation: it discards height, overhangs, concavities and 3D flow effects. The physical-property calculator reports approximate reference values; those values are not automatically coupled to the lattice solver's dimensionless Reynolds-number input.
 
 ## Run locally
 
