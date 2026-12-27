@@ -41,7 +41,7 @@ const flow3D = createFlowPreview(scene, () => model);
 function resize(){const w=viewer.clientWidth,h=viewer.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(viewer); resize();
 function frame(){requestAnimationFrame(frame);controls.update();flow3D.update(1/60);renderer.render(scene,camera)} frame();
-function clearModel(){cfd3dWorker?.terminate();cfd3dWorker=null;flow3D.clear();clear3DField();if($('runSolver3D')){$('runSolver3D').disabled=false;$('cancelSolver3D').hidden=true;$('solver3dStatus').textContent='MODEL CLEARED';$('solver3dProgressBar').style.width='0%';$('solver3dProgressText').textContent='Awaiting imported geometry';}if(model){transform.detach();scene.remove(model);model.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}});model=null;initialModelTransform=null} $('viewerPlaceholder').style.display='flex';$('modelStatus').textContent='NO MODEL LOADED';$('vertexInfo').textContent='GEOMETRY: —';$('modelPosition').textContent='NO MODEL';}
+function clearModel(){cfd3dWorker?.terminate();cfd3dWorker=null;flow3D.clear();clear3DField();if($('runSolver3D')){last3DResult=null;last3DDomain=null;$('runSolver3D').disabled=false;$('cancelSolver3D').hidden=true;$('solver3dStatus').textContent='MODEL CLEARED';$('solver3dProgressBar').style.width='0%';$('solver3dProgressText').textContent='Awaiting imported geometry';}if(model){transform.detach();scene.remove(model);model.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}});model=null;initialModelTransform=null} $('viewerPlaceholder').style.display='flex';$('modelStatus').textContent='NO MODEL LOADED';$('vertexInfo').textContent='GEOMETRY: —';$('modelPosition').textContent='NO MODEL';}
 function fitObject(object){
  const rawBox=new THREE.Box3().setFromObject(object),rawSize=rawBox.getSize(new THREE.Vector3());
  const max=Math.max(rawSize.x,rawSize.y,rawSize.z)||1;object.scale.setScalar(3/max);object.updateMatrixWorld(true);
@@ -102,8 +102,9 @@ calculate();
  */
 let solverWorker=null,solverStartedAt=0;
 
-let cfd3dWorker=null,cfd3dStartedAt=0,cfd3dGroup=null;
+let cfd3dWorker=null,cfd3dStartedAt=0,cfd3dGroup=null,last3DResult=null,last3DDomain=null;
 function clear3DField(){
+ last3DResult=null;last3DDomain=null;
  if(cfd3dGroup){scene.remove(cfd3dGroup);cfd3dGroup.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});cfd3dGroup=null;}
 }
 function build3DMeshInput(nx,ny,nz){
@@ -138,20 +139,23 @@ function build3DMeshInput(nx,ny,nz){
  return {triangles,bounds:{min:[0,0,0],max:[1,1,1]},domain};
 }
 function render3DField(r,domain){
- clear3DField();
+ if(cfd3dGroup){scene.remove(cfd3dGroup);cfd3dGroup.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});cfd3dGroup=null;}
+ const fieldMode=$('solver3dField')?.value||'speed';
  const group=new THREE.Group();group.name='D3Q19 computed 3D velocity field';cfd3dGroup=group;
  const {nx,ny,nz,speed,ux,uy,uz,solid,maxSpeed}=r;
  const extent=domain.max.map((v,i)=>v-domain.min[i]);
  const at=(x,y,z)=>(z*ny+y)*nx+x;
  const sampleStep=2;
- let capacity=0;
+ let capacity=0,minPressure=Infinity,maxPressure=-Infinity;
+ if(fieldMode==='pressure'){for(let i=0;i<r.pressure.length;i++)if(!solid[i]){minPressure=Math.min(minPressure,r.pressure[i]);maxPressure=Math.max(maxPressure,r.pressure[i]);}if(!Number.isFinite(minPressure)){minPressure=0;maxPressure=1;}if(maxPressure-minPressure<1e-9)maxPressure=minPressure+1e-9;}
  for(let z=1;z<nz-1;z+=sampleStep)for(let y=1;y<ny-1;y+=sampleStep)for(let x=1;x<nx-1;x+=sampleStep)if(!solid[at(x,y,z)])capacity++;
  const dotSize=Math.min(extent[0]/nx,extent[1]/ny,extent[2]/nz)*.22;
  const dots=new THREE.InstancedMesh(new THREE.SphereGeometry(dotSize,5,4),new THREE.MeshBasicMaterial({vertexColors:true}),Math.max(1,capacity));
  const dummy=new THREE.Object3D(),colour=new THREE.Color();let count=0;
  for(let z=1;z<nz-1;z+=sampleStep)for(let y=1;y<ny-1;y+=sampleStep)for(let x=1;x<nx-1;x+=sampleStep){
   const i=at(x,y,z);if(solid[i])continue;
-  const t=THREE.MathUtils.clamp(speed[i]/Math.max(maxSpeed,.00001),0,1);
+  const fieldValue=fieldMode==='pressure'?r.pressure[i]:speed[i];
+  const t=THREE.MathUtils.clamp(fieldMode==='pressure'?(fieldValue-minPressure)/(maxPressure-minPressure):fieldValue/Math.max(maxSpeed,.00001),0,1);
   colour.setHSL(.62*(1-t),.9,.53);
   dummy.position.set(domain.min[0]+(x+.5)/nx*extent[0],domain.min[1]+(y+.5)/ny*extent[1],domain.min[2]+(z+.5)/nz*extent[2]);
   dummy.updateMatrix();dots.setMatrixAt(count,dummy.matrix);dots.setColorAt(count,colour);count++;
@@ -162,14 +166,14 @@ function render3DField(r,domain){
   const x=Math.round(gx),y=Math.round(gy),z=Math.round(gz);
   if(x<1||x>=nx-1||y<1||y>=ny-1||z<1||z>=nz-1)return null;
   const i=at(x,y,z);if(solid[i])return null;
-  return {u:ux[i],v:uy[i],w:uz[i],s:speed[i]};
+  return {u:ux[i],v:uy[i],w:uz[i],s:speed[i],p:r.pressure[i]};
  };
  for(let sy=4;sy<ny-3;sy+=4)for(let sz=4;sz<nz-3;sz+=4){
   let gx=1.5,gy=sy,gz=sz,previous=null;
   for(let step=0;step<Math.max(nx*2,80);step++){
    const f=sample(gx,gy,gz);if(!f||f.s<.0001)break;
    const point=[domain.min[0]+(gx+.5)/nx*extent[0],domain.min[1]+(gy+.5)/ny*extent[1],domain.min[2]+(gz+.5)/nz*extent[2]];
-   if(previous){linePositions.push(...previous,...point);const t=THREE.MathUtils.clamp(f.s/Math.max(maxSpeed,.00001),0,1);colour.setHSL(.62*(1-t),.9,.53);lineColours.push(colour.r,colour.g,colour.b,colour.r,colour.g,colour.b);}
+   if(previous){linePositions.push(...previous,...point);const value=fieldMode==='pressure'?f.p:f.s;const t=THREE.MathUtils.clamp(fieldMode==='pressure'?(value-minPressure)/(maxPressure-minPressure):value/Math.max(maxSpeed,.00001),0,1);colour.setHSL(.62*(1-t),.9,.53);lineColours.push(colour.r,colour.g,colour.b,colour.r,colour.g,colour.b);}
    previous=point;
    const mag=Math.max(f.s,.0001);gx+=f.u/mag*.7;gy+=f.v/mag*.7;gz+=f.w/mag*.7;
    if(gx>=nx-2)break;
@@ -182,7 +186,7 @@ function render3DField(r,domain){
   group.add(new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.88})));
  }
  scene.add(group);
- return {points:count,streamSegments:linePositions.length/6};
+ return {points:count,streamSegments:linePositions.length/6,fieldMode};
 }
 
 const solverCanvas=$('solverCanvas');
@@ -333,6 +337,7 @@ $('cancelSolver')?.addEventListener('click',()=>{
 });
 
 $('solver3dRe')?.addEventListener('input',e=>$('solver3dReValue').textContent=e.target.value);
+$('solver3dField')?.addEventListener('change',()=>{if(last3DResult&&last3DDomain)render3DField(last3DResult,last3DDomain);});
 $('solver3dSpeed')?.addEventListener('input',e=>$('solver3dSpeedValue').textContent=e.target.value+' m/s');
 $('runSolver3D')?.addEventListener('click',()=>{
  if(!window.Worker){$('solver3dStatus').textContent='WORKERS NOT SUPPORTED';$('solver3dInfo').textContent='This browser does not support module workers. Use a current Chrome, Edge or Firefox browser.';return;}
@@ -362,17 +367,18 @@ $('runSolver3D')?.addEventListener('click',()=>{
   }else if(message.type==='result'){
    try{
     const r=message.result,elapsed=((performance.now()-cfd3dStartedAt)/1000).toFixed(2);
-    const display=render3DField(r,domain);
+    last3DResult=r;last3DDomain=domain;const display=render3DField(r,domain);
     let modelCells=0;
     for(let z=1;z<r.nz-1;z++)for(let y=1;y<r.ny-1;y++)for(let x=1;x<r.nx-1;x++)if(r.solid[(z*r.ny+y)*r.nx+x])modelCells++;
     $('solver3dPeak').textContent=r.maxSpeed.toFixed(4);
     $('solver3dMean').textContent=r.meanSpeed.toFixed(4);
+    $('solver3dPressure').textContent=r.meanPressure.toExponential(3);
     $('solver3dCells').textContent=modelCells.toLocaleString();
     $('solver3dRuntime').textContent=elapsed+' s';
     $('solver3dStatus').textContent='COMPLETE · 3D FIELD COMPUTED';
     $('solver3dProgressText').textContent='Simulation complete · '+display.points.toLocaleString()+' 3D field samples rendered';
     $('solver3dProgressBar').style.width='100%';
-    $('solver3dInfo').textContent='D3Q19 BGK completed '+r.steps.toLocaleString()+' iterations on '+r.nx+' × '+r.ny+' × '+r.nz+' cells at Re '+r.reynolds+'. Rendered '+display.points.toLocaleString()+' velocity samples and '+display.streamSegments.toLocaleString()+' streamline segments. Peak/mean velocities are lattice units, not calibrated m/s. '+(modelCells?'The imported surface produced '+modelCells.toLocaleString()+' solid voxels.':'WARNING: no interior solid voxels were detected; this mesh may be open or non-watertight, so the run behaved like an empty channel.')+' This prototype has no turbulence closure or validated aerodynamic force coefficients.';
+    $('solver3dInfo').textContent='D3Q19 BGK completed '+r.steps.toLocaleString()+' iterations on '+r.nx+' × '+r.ny+' × '+r.nz+' cells at Re '+r.reynolds+'. Rendered '+display.points.toLocaleString()+' velocity samples and '+display.streamSegments.toLocaleString()+' streamline segments. Peak/mean velocities are lattice units, not calibrated m/s. '+(modelCells?'The imported surface produced '+modelCells.toLocaleString()+' solid voxels.':'WARNING: no interior solid voxels were detected; this mesh may be open or non-watertight, so the run behaved like an empty channel.')+' This prototype has no turbulence closure or validated aerodynamic force coefficients. '+(r.invalidCells?'The solver skipped '+r.invalidCells+' cells with invalid density.':'No invalid-density cells were reported.');
    }catch(error){$('solver3dStatus').textContent='DISPLAY ERROR';$('solver3dInfo').textContent=error?.message||'Could not display the computed 3D field.';}
    finish();
   }else if(message.type==='error'){
