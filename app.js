@@ -56,7 +56,7 @@ function fitObject(object){
  const meshes=[];object.traverse(o=>{if(o.isMesh)meshes.push(o)});
  const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?m.geometry.index.count/3:m.geometry.attributes.position.count/3),0);
  $('vertexInfo').textContent='MESHES: '+meshes.length+' · TRIANGLES: '+Math.round(triangles).toLocaleString();
- if($('showModelEdges')?.checked){model.traverse(o=>{if(o.isMesh){const edge=new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry,28),new THREE.LineBasicMaterial({color:0x14232d,transparent:true,opacity:.75}));edge.userData.edgeOverlay=true;edge.matrixAutoUpdate=false;edge.matrix.copy(o.matrixWorld);scene.add(edge);}})}
+ if($('showModelEdges')?.checked){model.traverse(o=>{if(o.isMesh){const edge=new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry,28),new THREE.LineBasicMaterial({color:0x14232d,transparent:true,opacity:.75}));edge.userData.edgeOverlay=true;o.add(edge);}})}
 }
 $('modelFile').addEventListener('change',async e=>{
  const file=e.target.files?.[0];if(!file)return;
