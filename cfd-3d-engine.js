@@ -80,7 +80,7 @@ export async function run3DSimulation(options={},onProgress=()=>{}){
  const tau=clamp(.5+3*viscosity,.65,1.25),omega=1/tau;
  const f=new Float32Array(total),next=new Float32Array(total);
  const index=(x,y,z)=>(z*ny+y)*nx+x;
- for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++)for(let x=0;x<nx;x++){
+ for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++)for(let x=1;x<nx-1;x++){
   const i=index(x,y,z);if(solid[i])continue;
   for(let q=0;q<Q;q++)f[q*n+i]=equilibrium(q,1,inletU,0,0);
  }
@@ -88,13 +88,13 @@ export async function run3DSimulation(options={},onProgress=()=>{}){
   for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++){const i=index(0,y,z);if(!solid[i])for(let q=0;q<Q;q++)a[q*n+i]=equilibrium(q,1,inletU,0,0);}
  };
  const applyOutlet=a=>{
-  for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++){const i=index(nx-1,y,z),near=index(nx-2,y,z);for(let q=0;q<Q;q++)a[q*n+i]=a[q*n+near];}
+  for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++){const i=index(nx-1,y,z);for(let q=0;q<Q;q++)a[q*n+i]=equilibrium(q,1,inletU,0,0);}
  };
  applyInlet(f);
  for(let step=0;step<steps;step++){
   next.fill(0);
   for(let z=1;z<nz-1;z++)for(let y=1;y<ny-1;y++)for(let x=0;x<nx;x++){
-   const i=index(x,y,z);if(solid[i])continue;
+   const i=index(x,y,z);if(solid[i]||x===0||x===nx-1)continue;
    let rho=0,mx=0,my=0,mz=0;
    for(let q=0;q<Q;q++){const v=f[q*n+i],c=V[q];rho+=v;mx+=v*c[0];my+=v*c[1];mz+=v*c[2];}
    if(!Number.isFinite(rho)||rho<.2){rho=1;mx=inletU;my=0;mz=0;}
