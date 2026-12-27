@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 
@@ -13,28 +14,42 @@ const viewer = $('viewer');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a1118);
 const camera = new THREE.PerspectiveCamera(42,1,.01,10000);
-camera.position.set(3,2.2,3.4);
+camera.position.set(4.5,3.4,5.5);
 const renderer = new THREE.WebGLRenderer({antialias:true,alpha:false});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 viewer.prepend(renderer.domElement);
 const controls = new OrbitControls(camera,renderer.domElement);
 controls.enableDamping = true;
+controls.enablePan = true;
+controls.screenSpacePanning = true;
+controls.rotateSpeed = .8;
+controls.zoomSpeed = 1.05;
+const transform = new TransformControls(camera,renderer.domElement);
+scene.add(transform.getHelper());
+transform.addEventListener('dragging-changed',event=>{controls.enabled=!event.value;});
+transform.addEventListener('change',()=>{if(model)model.updateMatrixWorld(true)});
 scene.add(new THREE.HemisphereLight(0xd8edff,0x23303b,2.1));
 const key = new THREE.DirectionalLight(0xffffff,2.4); key.position.set(4,6,5); scene.add(key);
-const grid = new THREE.GridHelper(8,32,0x385366,0x1b2b38); grid.position.y=-1.2; scene.add(grid);
-const axes = new THREE.AxesHelper(1.4); scene.add(axes);
-let model = null, wire = false;
+const grid = new THREE.GridHelper(10,50,0x52748a,0x263c4c); grid.position.y=0; scene.add(grid);
+const axes = new THREE.AxesHelper(2.2); axes.position.set(0,.015,0); scene.add(axes);
+function axisLabel(letter,color,position){const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const ctx=canvas.getContext('2d');ctx.clearRect(0,0,128,128);ctx.fillStyle=color;ctx.font='bold 76px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(letter,64,66);const texture=new THREE.CanvasTexture(canvas);const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}));sprite.position.copy(position);sprite.scale.set(.48,.48,1);scene.add(sprite);return sprite;}
+axisLabel('X','#ff7777',new THREE.Vector3(2.55,.04,0));axisLabel('Y','#8ee0a6',new THREE.Vector3(0,2.55,0));axisLabel('Z','#78baff',new THREE.Vector3(0,.04,2.55));
+let model = null, wire = false, initialModelTransform = null;
 function resize(){const w=viewer.clientWidth,h=viewer.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(viewer); resize();
 function frame(){requestAnimationFrame(frame);controls.update();renderer.render(scene,camera)} frame();
-function clearModel(){if(model){scene.remove(model);model.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}});model=null} $('viewerPlaceholder').style.display='flex';$('modelStatus').textContent='NO MODEL LOADED';$('vertexInfo').textContent='GEOMETRY: —'}
+function clearModel(){if(model){transform.detach();scene.remove(model);model.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}});model=null;initialModelTransform=null} $('viewerPlaceholder').style.display='flex';$('modelStatus').textContent='NO MODEL LOADED';$('vertexInfo').textContent='GEOMETRY: —';$('modelPosition').textContent='NO MODEL';}
 function fitObject(object){
- const box=new THREE.Box3().setFromObject(object),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
- object.position.sub(center);
- const max=Math.max(size.x,size.y,size.z)||1; object.scale.setScalar(2.5/max);
- scene.add(object);model=object;controls.target.set(0,0,0);camera.position.set(3.5,2.5,4);controls.update();
- $('viewerPlaceholder').style.display='none';$('modelStatus').textContent='MODEL LOADED';
+ const rawBox=new THREE.Box3().setFromObject(object),rawSize=rawBox.getSize(new THREE.Vector3());
+ const max=Math.max(rawSize.x,rawSize.y,rawSize.z)||1;object.scale.setScalar(3/max);object.updateMatrixWorld(true);
+ const box=new THREE.Box3().setFromObject(object),center=box.getCenter(new THREE.Vector3());
+ object.position.x-=center.x;object.position.z-=center.z;object.position.y-=box.min.y;object.updateMatrixWorld(true);
+ const fitted=new THREE.Box3().setFromObject(object),size=fitted.getSize(new THREE.Vector3()),target=new THREE.Vector3(0,size.y*.5,0);
+ scene.add(object);model=object;transform.attach(model);transform.setMode('translate');controls.target.copy(target);
+ const distance=Math.max(4,size.length()*1.8);camera.position.set(distance*.72,distance*.55,distance);camera.near=Math.max(.001,distance/1000);camera.far=Math.max(100,distance*100);camera.updateProjectionMatrix();controls.update();
+ initialModelTransform={position:object.position.clone(),rotation:object.rotation.clone(),scale:object.scale.clone()};
+ $('viewerPlaceholder').style.display='none';$('modelStatus').textContent='MODEL LOADED · GROUNDED';$('modelPosition').textContent='X 0 · Z 0 · BASE Y 0';
  const meshes=[];object.traverse(o=>{if(o.isMesh)meshes.push(o)});
  const triangles=meshes.reduce((n,m)=>n+(m.geometry.index?m.geometry.index.count/3:m.geometry.attributes.position.count/3),0);
  $('vertexInfo').textContent='MESHES: '+meshes.length+' · TRIANGLES: '+Math.round(triangles).toLocaleString();
@@ -50,7 +65,11 @@ $('modelFile').addEventListener('change',async e=>{
  }catch(err){alert('Could not load model: '+err.message);clearModel()}
  e.target.value='';
 });
-$('resetView').addEventListener('click',()=>{camera.position.set(3.5,2.5,4);controls.target.set(0,0,0);controls.update()});
+$('resetView').addEventListener('click',()=>{if(model&&initialModelTransform){model.position.copy(initialModelTransform.position);model.rotation.copy(initialModelTransform.rotation);model.scale.copy(initialModelTransform.scale);model.updateMatrixWorld(true);transform.setMode('translate');}const target=model?new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3()):new THREE.Vector3(0,0,0);controls.target.copy(target);camera.position.set(target.x+5,target.y+3.5,target.z+6);controls.update()});
+$('moveModel').addEventListener('click',()=>{if(model)transform.setMode('translate')});
+$('rotateModel').addEventListener('click',()=>{if(model)transform.setMode('rotate')});
+$('scaleModel').addEventListener('click',()=>{if(model)transform.setMode('scale')});
+$('resetModel').addEventListener('click',()=>{if(model&&initialModelTransform){model.position.copy(initialModelTransform.position);model.rotation.copy(initialModelTransform.rotation);model.scale.copy(initialModelTransform.scale);model.updateMatrixWorld(true);transform.setMode('translate');}});
 $('clearModel').addEventListener('click',clearModel);
 $('wireframe').addEventListener('click',()=>{wire=!wire;$('wireframe').textContent='WIREFRAME: '+(wire?'ON':'OFF');model?.traverse(o=>{if(o.isMesh){if(Array.isArray(o.material))o.material.forEach(m=>m.wireframe=wire);else o.material.wireframe=wire}})});
 $('speed').addEventListener('input',e=>$('speedValue').textContent=e.target.value+' m/s');
@@ -82,7 +101,7 @@ function drawSolverField(result){
   const {nx,ny,speed,ux,uy,solid,maxSpeed}=result;
   solverCanvas.width=nx;solverCanvas.height=ny;
   const ctx=solverCanvas.getContext('2d'),image=ctx.createImageData(nx,ny);
-  const low=[10,31,52],mid=[32,143,174],high=[235,218,145];
+  const low=[8,22,38],mid=[25,126,165],high=[246,222,155];
   const mix=(a,b,t)=>a+(b-a)*t;
   for(let i=0;i<nx*ny;i++){
     const p=i*4;
@@ -92,8 +111,8 @@ function drawSolverField(result){
     image.data[p]=mix(a[0],b[0],k);image.data[p+1]=mix(a[1],b[1],k);image.data[p+2]=mix(a[2],b[2],k);image.data[p+3]=255;
   }
   ctx.putImageData(image,0,0);
-  ctx.strokeStyle='rgba(240,248,252,.68)';ctx.fillStyle='rgba(240,248,252,.68)';ctx.lineWidth=.65;
-  for(let y=8;y<ny-5;y+=12)for(let x=12;x<nx-8;x+=13){
+  ctx.strokeStyle='rgba(240,248,252,.78)';ctx.fillStyle='rgba(240,248,252,.78)';ctx.lineWidth=.8;
+  for(let y=7;y<ny-5;y+=9)for(let x=9;x<nx-8;x+=10){
     const i=y*nx+x;if(solid[i])continue;
     const dx=ux[i]/Math.max(maxSpeed,.00001)*4,dy=uy[i]/Math.max(maxSpeed,.00001)*4;
     if(Math.hypot(dx,dy)<.5)continue;
@@ -101,9 +120,27 @@ function drawSolverField(result){
     const angle=Math.atan2(dy,dx),head=1.7;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(ex-head*Math.cos(angle-.55),ey-head*Math.sin(angle-.55));ctx.lineTo(ex-head*Math.cos(angle+.55),ey-head*Math.sin(angle+.55));ctx.closePath();ctx.fill();
   }
 }
+function buildModelMask(nx,ny){
+ if(!model)return null;
+ const points=[];
+ model.updateMatrixWorld(true);
+ model.traverse(obj=>{if(!obj.isMesh)return;const pos=obj.geometry.attributes.position;const v=new THREE.Vector3();for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(obj.matrixWorld);points.push([v.x,v.z]);}});
+ if(points.length<3)return null;
+ const sorted=points.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+ const lower=[];for(const p of sorted){while(lower.length>=2&&cross(lower.at(-2),lower.at(-1),p)<=0)lower.pop();lower.push(p);}
+ const upper=[];for(let i=sorted.length-1;i>=0;i--){const p=sorted[i];while(upper.length>=2&&cross(upper.at(-2),upper.at(-1),p)<=0)upper.pop();upper.push(p);}
+ const hull=lower.slice(0,-1).concat(upper.slice(0,-1));if(hull.length<3)return null;
+ const minX=Math.min(...hull.map(p=>p[0])),maxX=Math.max(...hull.map(p=>p[0])),minZ=Math.min(...hull.map(p=>p[1])),maxZ=Math.max(...hull.map(p=>p[1]));
+ const spanX=Math.max(maxX-minX,1e-6),spanZ=Math.max(maxZ-minZ,1e-6);
+ const poly=hull.map(([x,z])=>[Math.round(nx*(.5+(x-(minX+maxX)/2)/spanX*.24)),Math.round(ny*(.5+(z-(minZ+maxZ)/2)/spanZ*.24))]);
+ const mask=new Uint8Array(nx*ny);for(let y=1;y<ny-1;y++)for(let x=0;x<nx;x++){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))inside=!inside;}if(inside)mask[y*nx+x]=1;}
+ return Array.from(mask);
+}
 $('solverRe')?.addEventListener('input',e=>$('solverReValue').textContent=e.target.value);
 $('runSolver')?.addEventListener('click',()=>{
   if(!window.Worker){$('solverStatus').textContent='WORKERS NOT SUPPORTED';return;}
+  if($('solverObstacle').value==='model'&&!model){$('solverStatus').textContent='LOAD A MODEL FIRST';$('solverInfo').textContent='Import an STL or OBJ model in the 3D inspector before selecting its projected silhouette.';return;}
   solverWorker?.terminate();
   solverWorker=new Worker(new URL('./cfd-worker.js',import.meta.url),{type:'module'});
   solverStartedAt=performance.now();
@@ -141,7 +178,7 @@ $('runSolver')?.addEventListener('click',()=>{
     $('runSolver').disabled=false;$('cancelSolver').hidden=true;
     solverWorker?.terminate();solverWorker=null;
   };
-  solverWorker.postMessage({type:'run',options:{obstacle:$('solverObstacle').value,reynolds:Number($('solverRe').value),steps:Number($('solverSteps').value),nx:180,ny:80}});
+  solverWorker.postMessage({type:'run',options:{obstacle:$('solverObstacle').value,reynolds:Number($('solverRe').value),steps:Number($('solverSteps').value),nx:220,ny:100,mask:$('solverObstacle').value==='model'?buildModelMask(220,100):null}});
 });
 $('cancelSolver')?.addEventListener('click',()=>{
   solverWorker?.terminate();solverWorker=null;
