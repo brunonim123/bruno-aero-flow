@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createFlowPreview } from './flow-3d.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
@@ -36,9 +37,10 @@ const axes = new THREE.AxesHelper(2.2); axes.position.set(0,.015,0); scene.add(a
 function axisLabel(letter,color,position){const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const ctx=canvas.getContext('2d');ctx.clearRect(0,0,128,128);ctx.fillStyle=color;ctx.font='bold 76px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(letter,64,66);const texture=new THREE.CanvasTexture(canvas);const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false}));sprite.position.copy(position);sprite.scale.set(.48,.48,1);scene.add(sprite);return sprite;}
 axisLabel('X','#ff7777',new THREE.Vector3(2.55,.04,0));axisLabel('Y','#8ee0a6',new THREE.Vector3(0,2.55,0));axisLabel('Z','#78baff',new THREE.Vector3(0,.04,2.55));
 let model = null, wire = false, initialModelTransform = null;
+const flow3D = createFlowPreview(scene, () => model);
 function resize(){const w=viewer.clientWidth,h=viewer.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(viewer); resize();
-function frame(){requestAnimationFrame(frame);controls.update();renderer.render(scene,camera)} frame();
+function frame(){requestAnimationFrame(frame);controls.update();flow3D.update(1/60);renderer.render(scene,camera)} frame();
 function clearModel(){if(model){transform.detach();scene.remove(model);model.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}});model=null;initialModelTransform=null} $('viewerPlaceholder').style.display='flex';$('modelStatus').textContent='NO MODEL LOADED';$('vertexInfo').textContent='GEOMETRY: —';$('modelPosition').textContent='NO MODEL';}
 function fitObject(object){
  const rawBox=new THREE.Box3().setFromObject(object),rawSize=rawBox.getSize(new THREE.Vector3());
@@ -73,6 +75,10 @@ $('resetModel').addEventListener('click',()=>{if(model&&initialModelTransform){m
 $('clearModel').addEventListener('click',clearModel);
 $('wireframe').addEventListener('click',()=>{wire=!wire;$('wireframe').textContent='WIREFRAME: '+(wire?'ON':'OFF');model?.traverse(o=>{if(o.isMesh){if(Array.isArray(o.material))o.material.forEach(m=>m.wireframe=wire);else o.material.wireframe=wire}})});
 $('speed').addEventListener('input',e=>$('speedValue').textContent=e.target.value+' m/s');
+$('flow3dSpeed')?.addEventListener('input',e=>{ $('flow3dSpeedValue').textContent=e.target.value+' m/s'; flow3D.setSpeed(e.target.value); });
+$('start3DFlow')?.addEventListener('click',()=>{ try { const result=flow3D.start(); flow3D.setSpeed($('flow3dSpeed').value); $('flow3dStatus').textContent='RUNNING · 3D FIELD ACTIVE'; $('flow3dInfo').textContent='Generated '+result.lines+' three-dimensional streamlines around the imported model envelope, with animated tracer particles. Equivalent-sphere approximation; not mesh-resolved CFD.'; $('start3DFlow').disabled=true; $('stop3DFlow').disabled=false; } catch(error) { $('flow3dStatus').textContent='CANNOT START'; $('flow3dInfo').textContent=error.message; } });
+$('stop3DFlow')?.addEventListener('click',()=>{ flow3D.clear(); $('flow3dStatus').textContent='STOPPED'; $('flow3dInfo').textContent='3D flow preview stopped. Import or adjust a model, then start a new preview.'; $('start3DFlow').disabled=false; $('stop3DFlow').disabled=true; });
+
 $('temperature').addEventListener('input',e=>$('tempValue').textContent=e.target.value+' °C');
 document.querySelectorAll('.direction').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.direction').forEach(x=>x.classList.remove('active'));b.classList.add('active')}));
 function calculate(){
