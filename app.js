@@ -101,6 +101,90 @@ calculate();
  * The numerical solver is an educational D2Q9 lattice-Boltzmann implementation.
  */
 let solverWorker=null,solverStartedAt=0;
+
+let cfd3dWorker=null,cfd3dStartedAt=0,cfd3dGroup=null;
+function clear3DField(){
+ if(cfd3dGroup){scene.remove(cfd3dGroup);cfd3dGroup.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});cfd3dGroup=null;}
+}
+function build3DMeshInput(nx,ny,nz){
+ if(!model)throw new Error('Import an STL or OBJ model before running the 3D CFD prototype.');
+ model.updateMatrixWorld(true);
+ const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());
+ const span=Math.max(size.x,size.y,size.z,.5);
+ const domain={min:[box.min.x-span*1.25,box.min.y-span*.85,box.min.z-span*.85],max:[box.max.x+span*2.5,box.max.y+span*.85,box.max.z+span*.85]};
+ const extent=domain.max.map((v,i)=>v-domain.min[i]);
+ const triangles=[],v=new THREE.Vector3();
+ let triangleCount=0;
+ model.traverse(obj=>{if(obj.isMesh){const g=obj.geometry;if(!g.attributes.position)return;triangleCount+=g.index?g.index.count/3:g.attributes.position.count/3;}});
+ const stride=Math.max(1,Math.ceil(triangleCount/6500));
+ model.traverse(obj=>{
+  if(!obj.isMesh||!obj.geometry.attributes.position)return;
+  const g=obj.geometry,pos=g.attributes.position,index=g.index,triCount=index?index.count/3:pos.count/3;
+  for(let t=0;t<triCount;t+=stride){
+   const tri=[];
+   for(let k=0;k<3;k++){
+    const vi=index?index.getX(t*3+k):t*3+k;
+    v.fromBufferAttribute(pos,vi).applyMatrix4(obj.matrixWorld);
+    tri.push([
+     (v.x-domain.min[0])/extent[0],
+     (v.y-domain.min[1])/extent[1],
+     (v.z-domain.min[2])/extent[2]
+    ]);
+   }
+   triangles.push(tri);
+  }
+ });
+ if(triangles.length<4)throw new Error('The imported mesh has too few triangles for voxelisation.');
+ return {triangles,bounds:{min:[0,0,0],max:[1,1,1]},domain};
+}
+function render3DField(r,domain){
+ clear3DField();
+ const group=new THREE.Group();group.name='D3Q19 computed 3D velocity field';cfd3dGroup=group;
+ const {nx,ny,nz,speed,ux,uy,uz,solid,maxSpeed}=r;
+ const extent=domain.max.map((v,i)=>v-domain.min[i]);
+ const at=(x,y,z)=>(z*ny+y)*nx+x;
+ const sampleStep=2;
+ let capacity=0;
+ for(let z=1;z<nz-1;z+=sampleStep)for(let y=1;y<ny-1;y+=sampleStep)for(let x=1;x<nx-1;x+=sampleStep)if(!solid[at(x,y,z)])capacity++;
+ const dotSize=Math.min(extent[0]/nx,extent[1]/ny,extent[2]/nz)*.22;
+ const dots=new THREE.InstancedMesh(new THREE.SphereGeometry(dotSize,5,4),new THREE.MeshBasicMaterial({vertexColors:true}),Math.max(1,capacity));
+ const dummy=new THREE.Object3D(),colour=new THREE.Color();let count=0;
+ for(let z=1;z<nz-1;z+=sampleStep)for(let y=1;y<ny-1;y+=sampleStep)for(let x=1;x<nx-1;x+=sampleStep){
+  const i=at(x,y,z);if(solid[i])continue;
+  const t=THREE.MathUtils.clamp(speed[i]/Math.max(maxSpeed,.00001),0,1);
+  colour.setHSL(.62*(1-t),.9,.53);
+  dummy.position.set(domain.min[0]+(x+.5)/nx*extent[0],domain.min[1]+(y+.5)/ny*extent[1],domain.min[2]+(z+.5)/nz*extent[2]);
+  dummy.updateMatrix();dots.setMatrixAt(count,dummy.matrix);dots.setColorAt(count,colour);count++;
+ }
+ dots.count=count;dots.instanceMatrix.needsUpdate=true;if(dots.instanceColor)dots.instanceColor.needsUpdate=true;group.add(dots);
+ const linePositions=[],lineColours=[];
+ const sample=(gx,gy,gz)=>{
+  const x=Math.round(gx),y=Math.round(gy),z=Math.round(gz);
+  if(x<1||x>=nx-1||y<1||y>=ny-1||z<1||z>=nz-1)return null;
+  const i=at(x,y,z);if(solid[i])return null;
+  return {u:ux[i],v:uy[i],w:uz[i],s:speed[i]};
+ };
+ for(let sy=4;sy<ny-3;sy+=4)for(let sz=4;sz<nz-3;sz+=4){
+  let gx=1.5,gy=sy,gz=sz,previous=null;
+  for(let step=0;step<Math.max(nx*2,80);step++){
+   const f=sample(gx,gy,gz);if(!f||f.s<.0001)break;
+   const point=[domain.min[0]+(gx+.5)/nx*extent[0],domain.min[1]+(gy+.5)/ny*extent[1],domain.min[2]+(gz+.5)/nz*extent[2]];
+   if(previous){linePositions.push(...previous,...point);const t=THREE.MathUtils.clamp(f.s/Math.max(maxSpeed,.00001),0,1);colour.setHSL(.62*(1-t),.9,.53);lineColours.push(colour.r,colour.g,colour.b,colour.r,colour.g,colour.b);}
+   previous=point;
+   const mag=Math.max(f.s,.0001);gx+=f.u/mag*.7;gy+=f.v/mag*.7;gz+=f.w/mag*.7;
+   if(gx>=nx-2)break;
+  }
+ }
+ if(linePositions.length){
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(linePositions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(lineColours,3));
+  group.add(new THREE.LineSegments(geometry,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.88})));
+ }
+ scene.add(group);
+ return {points:count,streamSegments:linePositions.length/6};
+}
+
 const solverCanvas=$('solverCanvas');
 let solverAnimationFrame=0,solverVisual=null;
 function drawSolverField(result){
