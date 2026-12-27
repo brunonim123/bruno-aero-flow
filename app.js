@@ -124,7 +124,7 @@ function buildModelMask(nx,ny){
  if(!model)return null;
  const points=[];
  model.updateMatrixWorld(true);
- model.traverse(obj=>{if(!obj.isMesh)return;const pos=obj.geometry.attributes.position;const v=new THREE.Vector3();for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(obj.matrixWorld);points.push([v.x,v.z]);}});
+ const plane=$('projectionPlane')?.value||'xz';model.traverse(obj=>{if(!obj.isMesh)return;const pos=obj.geometry.attributes.position;const v=new THREE.Vector3();for(let i=0;i<pos.count;i++){v.fromBufferAttribute(pos,i).applyMatrix4(obj.matrixWorld);points.push(plane==='xy'?[v.x,v.y]:plane==='zy'?[v.z,v.y]:[v.x,v.z]);}});
  if(points.length<3)return null;
  const sorted=points.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
  const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
